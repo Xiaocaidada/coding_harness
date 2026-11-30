@@ -14,10 +14,11 @@
 
 ## 模型使用策略
 - 简单测试（链路冒烟、工具调用、提示调试）：本地 qwen3-8b（8003）
-- 复杂测试（能力 baseline、k=3、消融）：DeepSeek（云端，使用前询问）
-- GLM 已移除，不再使用
+- 复杂测试（能力 baseline、k=3、消融）：云端模型（只选一个测试，不进行模型之间对比,因为云端模型会变化;）
 
 ## 云端测试模型(必须向用户询问)
-- baseUrl="https://ws-siq2j8jjbg7vr3cq.cn-beijing.maas.aliyuncs.com/apps/anthropic"    
-id="deepseek-v4.1-flash-1017"  
-api_key=os.env.get("ANTHROPIC_AUTH_TOKEN","")  
+- baseUrl="https://ws-wyd1i76gh463nj4x.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"  
+id="qwen4-max"  
+api_key=os.env.get("ALIYUN_API_KEY","")  
+max_token=1m  
+max_output=128k

@@ -49,7 +49,7 @@ python -m pytest -q
 | 场景 | 模型 |
 |---|---|
 | 简单测试、链路冒烟、提示迭代 | 本地 qwen3-8b（`192.168.29.100:8003`） |
-| 复杂测试、能力 baseline、`k=3` | DeepSeek（云端，使用前询问） |
+| 复杂测试、能力 baseline、`k=3` | 云端模型（以 `CLAUDE.md` 为准，使用前询问） |
 
 ## 运行产物
 
@@ -69,6 +69,7 @@ grade/           # 评分工作区
 ## 文档
 
 - [阶段规划](docs/roadmap.md)
+- [M1 实施计划](docs/plans/m1.md)
 - [架构与边界](docs/architecture.md)
 - [评测规范](docs/specs/eval.md)
 - [ContextEnvelope](docs/specs/context-envelope.md)

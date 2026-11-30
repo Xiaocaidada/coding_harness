@@ -48,10 +48,12 @@
 
 **目标**：一个可中断、可恢复、可审批、可归因的单 Agent 运行时，仍由同一套评测仪器度量。
 
+详细切片、验收标准与实施顺序见 [`plans/m1.md`](plans/m1.md)。
+
 ### M1.0 基线重置与测量闭环
 
 - 用本地 qwen3-8b 做单题 smoke（链路、工具调用、trace、评分）
-- 经用户批准后，用 DeepSeek 跑 `k=3` 全量 baseline
+- 经用户批准后，用 `CLAUDE.md` 指定的云端模型跑 `k=3` 全量 baseline
 - 输出只写 `runs/`；仓库只保留结论与配置摘要，不保留原始 trace
 - 退出：`config.json` / `results.jsonl` / `report.md` 齐全，`infra_error = 0`，报告 `pass@1` 与 `pass^3`
 
@@ -72,7 +74,7 @@
 ### M1.3 可靠性与成本
 
 - 模型调用重试与错误分类：429/5xx/超时可重试，其余进 `infra_error`
-- 上下文压缩与预算余量检查
+- 预算余量检查与截断告警（质量型上下文压缩放到 M2）
 - patch 应用移入 grade 容器，去掉宿主机准备步骤
 - `pricing_version` 与成本字段
 - 退出：评分阶段不再在宿主机改工作区；成本可聚合；无未分类 `infra_error`

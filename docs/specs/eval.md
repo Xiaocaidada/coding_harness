@@ -216,7 +216,7 @@ mutant 由任务作者离线生成并冻结在任务目录，不在评测时随�
 | 成本 | run 级硬上限；触发即中止，剩余任务记 `cancelled` 或 `budget_exhausted`（按实现约定） |
 | 时钟 | 记录 wall 时间与 token 用量；不用墙钟做统计排序 |
 
-**模型策略**：简单测试（链路冒烟、提示迭代）用本地 qwen3-8b；复杂测试（能力 baseline、`k=3`、消融）用 DeepSeek。跨模型结论只作描述，除非使用同一 harness commit 与同一任务集。
+**模型策略**：简单测试（链路冒烟、提示迭代）用本地 qwen3-8b；复杂测试（能力 baseline、`k=3`、消融）用 `CLAUDE.md` 指定的云端模型。云端只选一个模型，不做模型间横比；跨模型结论只作描述，除非使用同一 harness commit 与同一任务集。
 
 ---
 
@@ -276,7 +276,7 @@ pass^k = 全部 k 次 resolved
 | baseline | 任务集、模型 | harness 从"朴素单循环"开始 | 起点在哪 |
 | harness delta | 任务集、模型、seed | harness commit A vs B | 本次改动值不值 |
 | 消融 | harness、模型 | `builder.features` 单项开关 | 哪个组件真正有用 |
-| 模型策略 | harness、任务集 | 本地 qwen（简单）/ DeepSeek（复杂） | 结论是否依赖模型 |
+| 模型策略 | harness、任务集 | 本地 qwen（简单）/ 云端模型（复杂） | 结论是否依赖模型 |
 
 规则：
 
@@ -344,7 +344,7 @@ runs/<run_id>/
   "task_id": "py-bugfix-0007",
   "task_version": 1,
   "repeat": 1,
-  "model": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "model": "qwen4-max",
   "harness_commit": "<sha>",
   "seed": 7,
   "outcome": "resolved",
