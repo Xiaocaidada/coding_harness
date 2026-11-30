@@ -1,0 +1,33 @@
+id: py-qa-0002
+task_version: 1
+category: repo-qa
+source: synthetic
+language: python
+repo_url: https://github.com/example/tiny-synthetic
+base_commit: 9f3c2a13d7
+commit_date: "2026-08-14"
+image: coding-harness-eval-py312:m0@sha256:55185399a5d1ac7b07a82526632d409faf22359926db38603037725056f4bb4d
+issue: |
+  In this repository, which function in src/text.py shortens a value to a maximum length?
+  
+  Answer exactly as `path:symbol`, for example `src/module.py:function_name`.
+setup:
+  install:
+    - pip install -e .
+  test_cmd: python -m pytest -q
+grading:
+  mode: answers
+  expected_answers:
+    - src/text.py:truncate
+  pass_to_pass: all
+  allowed_paths: []
+  forbidden_paths:
+    - "**"
+budget:
+  wall_seconds: 600
+  max_steps: 30
+  max_tokens: 150000
+  max_cost_usd: 0.50
+difficulty: easy
+holdout: true
+notes: Synthetic task generated for M3 task expansion.

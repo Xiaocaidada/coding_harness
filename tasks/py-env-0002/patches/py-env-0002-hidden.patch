@@ -1,0 +1,12 @@
+diff --git a/tests/test_hidden_app_mode_default.py b/tests/test_hidden_app_mode_default.py
+new file mode 100644
+index 0000000..d9effc9
+--- /dev/null
++++ b/tests/test_hidden_app_mode_default.py
+@@ -0,0 +1,6 @@
++from src.config import app_mode
++
++
++def test_app_mode_default(monkeypatch):
++    monkeypatch.delenv('APP_MODE', raising=False)
++    assert app_mode() == 'production'

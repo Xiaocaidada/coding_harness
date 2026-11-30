@@ -1,0 +1,11 @@
+diff --git a/tests/test_hidden_summarize_mean.py b/tests/test_hidden_summarize_mean.py
+new file mode 100644
+index 0000000..0768931
+--- /dev/null
++++ b/tests/test_hidden_summarize_mean.py
+@@ -0,0 +1,5 @@
++from src.formatting import summarize
++
++
++def test_summarize_empty_mean():
++    assert summarize([]) == 'mean=0.0'

@@ -1,0 +1,15 @@
+diff --git a/tests/test_hidden_stats_debug.py b/tests/test_hidden_stats_debug.py
+new file mode 100644
+index 0000000..a098465
+--- /dev/null
++++ b/tests/test_hidden_stats_debug.py
+@@ -0,0 +1,9 @@
++from src.stats import mean, median
++
++
++def test_median_even_debug():
++    assert median([1, 2, 3, 4]) == 2.5
++
++
++def test_mean_empty_debug():
++    assert mean([]) == 0.0

@@ -1,0 +1,13 @@
+diff --git a/tests/test_hidden_parse_bool.py b/tests/test_hidden_parse_bool.py
+new file mode 100644
+index 0000000..4adb786
+--- /dev/null
++++ b/tests/test_hidden_parse_bool.py
+@@ -0,0 +1,7 @@
++from src.config import parse_bool
++
++
++def test_parse_bool_common_values():
++    assert parse_bool('YES') is True
++    assert parse_bool('0') is False
++    assert parse_bool('on') is True

@@ -107,3 +107,13 @@ def load_task(path: Path, schema_path: Path | None = None) -> Task:
 def discover_tasks(root: Path, schema_path: Path | None = None) -> list[Task]:
     manifests = sorted(root.glob("**/task.yaml"))
     return [load_task(manifest, schema_path) for manifest in manifests]
+
+
+def select_split(tasks: list[Task], split: str) -> list[Task]:
+    if split == "all":
+        return tasks
+    if split == "dev":
+        return [task for task in tasks if not task.holdout]
+    if split == "holdout":
+        return [task for task in tasks if task.holdout]
+    raise ValueError(f"unknown split: {split}")

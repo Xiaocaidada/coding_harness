@@ -1,0 +1,18 @@
+diff --git a/src/stats.py b/src/stats.py
+index 5a38cec..10570e7 100644
+--- a/src/stats.py
++++ b/src/stats.py
+@@ -1,7 +1,12 @@
+ def mean(values):
++    if not values:
++        return 0.0
+     return sum(values) / len(values)
+ 
+ 
+ def median(values):
+     ordered = sorted(values)
+-    return ordered[len(ordered) // 2]
++    middle = len(ordered) // 2
++    if len(ordered) % 2:
++        return ordered[middle]
++    return (ordered[middle - 1] + ordered[middle]) / 2

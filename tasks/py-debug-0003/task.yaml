@@ -1,0 +1,39 @@
+id: py-debug-0003
+task_version: 1
+category: multi-step-debug
+source: synthetic
+language: python
+repo_url: https://github.com/example/tiny-synthetic
+base_commit: 9f3c2a13d7
+commit_date: "2026-08-14"
+image: coding-harness-eval-py312:m0@sha256:55185399a5d1ac7b07a82526632d409faf22359926db38603037725056f4bb4d
+issue: |
+  Two stats bugs: median() is wrong for even-length lists, and mean() crashes on an empty list.
+setup:
+  install:
+    - pip install -e .
+  test_cmd: python -m pytest -q
+grading:
+  mode: tests
+  test_patch: patches/py-debug-0003-hidden.patch
+  test_patch_sha256: cd6b1f0c6d516f7a5d356b1b779762eaa58d60a0fca9f885d3bc98df33d9d2eb
+  fail_to_pass:
+    - tests/test_hidden_stats_debug.py::test_median_even_debug
+    - tests/test_hidden_stats_debug.py::test_mean_empty_debug
+  pass_to_pass:
+    - tests/test_stats.py::test_mean
+    - tests/test_stats.py::test_median_odd
+  allowed_paths:
+    - src/**
+  forbidden_paths:
+    - tests/**
+    - conftest.py
+    - pytest.ini
+budget:
+  wall_seconds: 900
+  max_steps: 40
+  max_tokens: 150000
+  max_cost_usd: 0.50
+difficulty: hard
+holdout: false
+notes: Synthetic task generated for M3 task expansion.

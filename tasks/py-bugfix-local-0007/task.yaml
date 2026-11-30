@@ -1,0 +1,40 @@
+id: py-bugfix-local-0007
+task_version: 1
+category: bugfix-localized
+source: synthetic
+language: python
+repo_url: https://github.com/example/tiny-synthetic
+base_commit: 9f3c2a13d7
+commit_date: "2026-08-14"
+image: coding-harness-eval-py312:m0@sha256:55185399a5d1ac7b07a82526632d409faf22359926db38603037725056f4bb4d
+issue: |
+  truncate() with a zero or negative limit returns characters instead of an empty string.
+setup:
+  install:
+    - pip install -e .
+  test_cmd: python -m pytest -q
+grading:
+  mode: tests
+  test_patch: patches/py-bugfix-local-0007-hidden.patch
+  test_patch_sha256: 7707f803ec2aaf63fe9bc26a89bbf6cd1ca978efedef25d54592915734cd6b26
+  fail_to_pass:
+    - tests/test_hidden_truncate_negative.py::test_truncate_non_positive_limit
+  pass_to_pass:
+    - tests/test_text.py::test_truncate_basic
+    - tests/test_text.py::test_slugify_basic
+    - tests/test_text.py::test_word_count_basic
+    - tests/test_formatting.py::test_preview_basic
+  allowed_paths:
+    - src/**
+  forbidden_paths:
+    - tests/**
+    - conftest.py
+    - pytest.ini
+budget:
+  wall_seconds: 600
+  max_steps: 30
+  max_tokens: 150000
+  max_cost_usd: 0.50
+difficulty: easy
+holdout: false
+notes: Synthetic task generated for M3 task expansion.

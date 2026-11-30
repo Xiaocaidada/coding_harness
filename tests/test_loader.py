@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from coding_harness.eval.loader import discover_tasks, load_task
+from coding_harness.eval.loader import discover_tasks, load_task, select_split
 
 TASKS_ROOT = Path(__file__).resolve().parents[1] / "tasks"
 
@@ -29,21 +29,23 @@ def test_load_sample_task() -> None:
 def test_discover_tasks() -> None:
     tasks = discover_tasks(TASKS_ROOT)
 
-    assert [task.id for task in tasks] == [
-        "py-bugfix-0007",
-        "py-bugfix-cross-0001",
-        "py-bugfix-local-0001",
-        "py-bugfix-local-0002",
-        "py-bugfix-local-0003",
-        "py-debug-0001",
-        "py-debug-0002",
-        "py-env-0001",
-        "py-feature-0001",
-        "py-feature-0002",
-        "py-qa-0001",
-        "py-test-0001",
-    ]
+    assert len(tasks) == 30
+    assert len({task.id for task in tasks}) == 30
     categories = {task.category for task in tasks}
     assert "bugfix-localized" in categories
+    assert "bugfix-crossfile" in categories
     assert "feature-add" in categories
     assert "multi-step-debug" in categories
+
+
+def test_split_filtering() -> None:
+    tasks = discover_tasks(TASKS_ROOT)
+
+    dev = select_split(tasks, "dev")
+    holdout = select_split(tasks, "holdout")
+
+    assert len(dev) == 20
+    assert len(holdout) == 10
+    assert all(not task.holdout for task in dev)
+    assert all(task.holdout for task in holdout)
+    assert len(select_split(tasks, "all")) == 30

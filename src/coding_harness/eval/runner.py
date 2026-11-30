@@ -208,6 +208,7 @@ def run_eval(
     resume_dir: Path | None = None,
     approval_mode: str | None = None,
     approval_handler: Callable[..., bool] | None = None,
+    split: str = "dev",
 ) -> RunSummary:
     sandbox = sandbox or DockerSandbox()
     if agent == "baseline" and baseline_config is None:
@@ -272,6 +273,7 @@ def run_eval(
             "max_steps": max_steps,
             "context_window": context_window,
             "approval_mode": approval_mode,
+            "split": split,
             "pricing_version": PRICING_VERSION,
             "started_at": _utc_now(),
         }
@@ -454,6 +456,7 @@ def _run_one(
         "task_id": task.id,
         "task_version": task.version,
         "category": task.category,
+        "holdout": task.holdout,
         "repeat": repeat,
         "model": model_name,
         "harness_commit": _harness_commit(),

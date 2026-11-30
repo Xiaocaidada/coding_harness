@@ -1,0 +1,13 @@
+diff --git a/src/text.py b/src/text.py
+index 21be943..e6a35fc 100644
+--- a/src/text.py
++++ b/src/text.py
+@@ -3,7 +3,7 @@ def truncate(value: str, limit: int) -> str:
+ 
+ 
+ def slugify(value: str) -> str:
+-    return value.lower().replace(" ", "-")
++    return value.lower()
+ 
+ 
+ def word_count(value: str) -> int:

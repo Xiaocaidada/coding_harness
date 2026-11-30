@@ -1,0 +1,10 @@
+diff --git a/src/formatting.py b/src/formatting.py
+index 8d7d298..cf41630 100644
+--- a/src/formatting.py
++++ b/src/formatting.py
+@@ -2,4 +2,4 @@ from .text import truncate
+ 
+ 
+ def preview(value: str, limit: int = 20) -> str:
+-    return truncate(value, limit - 1)
++    return truncate(value, limit)

@@ -1,0 +1,10 @@
+diff --git a/src/stats.py b/src/stats.py
+index 9bbbcc2..da0c9da 100644
+--- a/src/stats.py
++++ b/src/stats.py
+@@ -13,4 +13,4 @@ def median(values):
+ 
+ 
+ def range_value(values):
+-    return max(values) - min(values)
++    return max(values) - min(values) + 1

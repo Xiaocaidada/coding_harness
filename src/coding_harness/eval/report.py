@@ -56,6 +56,34 @@ def write_report(results: list[dict], config: dict, path: Path) -> None:
     if infra > 0.05 * max(total, 1):
         lines += ["> WARNING: infra_error exceeds 5%; this run is invalid.", ""]
 
+    dev_results = [result for result in results if not result.get("holdout", False)]
+    holdout_results = [result for result in results if result.get("holdout", False)]
+    lines += ["### Split summary", ""]
+    lines += _markdown_table(
+        ["split", "runs", "resolved", "rate"],
+        [
+            [
+                "dev",
+                str(len(dev_results)),
+                str(sum(1 for result in dev_results if result["resolved"])),
+                _rate(
+                    sum(1 for result in dev_results if result["resolved"]),
+                    len(dev_results),
+                ),
+            ],
+            [
+                "holdout",
+                str(len(holdout_results)),
+                str(sum(1 for result in holdout_results if result["resolved"])),
+                _rate(
+                    sum(1 for result in holdout_results if result["resolved"]),
+                    len(holdout_results),
+                ),
+            ],
+        ],
+    )
+    lines.append("")
+
     outcomes = Counter(result["outcome"] for result in results)
     lines += ["## 2. Outcomes", ""]
     lines += _markdown_table(
@@ -138,6 +166,22 @@ def write_report(results: list[dict], config: dict, path: Path) -> None:
     else:
         lines.append("None.")
     lines.append("")
+
+    if holdout_results:
+        lines += ["### Holdout results", ""]
+        lines += _markdown_table(
+            ["task", "repeat", "outcome", "resolved"],
+            [
+                [
+                    result["task_id"],
+                    str(result["repeat"]),
+                    result["outcome"],
+                    "yes" if result["resolved"] else "no",
+                ]
+                for result in holdout_results
+            ],
+        )
+        lines.append("")
 
     estimated_input = sum(result.get("estimated_input", 0) for result in results)
     actual_input = sum(result.get("actual_input", 0) for result in results)

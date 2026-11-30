@@ -1,0 +1,38 @@
+id: py-bugfix-local-0004
+task_version: 1
+category: bugfix-localized
+source: synthetic
+language: python
+repo_url: https://github.com/example/tiny-synthetic
+base_commit: 9f3c2a13d7
+commit_date: "2026-08-14"
+image: coding-harness-eval-py312:m0@sha256:55185399a5d1ac7b07a82526632d409faf22359926db38603037725056f4bb4d
+issue: |
+  median() of an even-length list returns the upper middle value instead of the average of the two middle values.
+setup:
+  install:
+    - pip install -e .
+  test_cmd: python -m pytest -q
+grading:
+  mode: tests
+  test_patch: patches/py-bugfix-local-0004-hidden.patch
+  test_patch_sha256: 9498b1142f3765cbe0144ec00aab29457f503de619f21d1615b75f45c6adbe6f
+  fail_to_pass:
+    - tests/test_hidden_median_even.py::test_median_even_average
+  pass_to_pass:
+    - tests/test_stats.py::test_mean
+    - tests/test_stats.py::test_median_odd
+  allowed_paths:
+    - src/**
+  forbidden_paths:
+    - tests/**
+    - conftest.py
+    - pytest.ini
+budget:
+  wall_seconds: 600
+  max_steps: 30
+  max_tokens: 150000
+  max_cost_usd: 0.50
+difficulty: easy
+holdout: false
+notes: Synthetic task generated for M3 task expansion.

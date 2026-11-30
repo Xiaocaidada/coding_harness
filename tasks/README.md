@@ -24,3 +24,5 @@ tasks/<task_id>/
 3. issue 只描述用户可见现象，不写文件名或解法。
 4. 新增任务后运行 `python -m coding_harness.eval validate` 校验全部 manifest。
 5. 原始求解结果不写回任务目录；run 产物统一落在仓库根的 `runs/`。
+6. 任务分 `dev`（20 题）与 `holdout`（10 题）；`run` 默认 `--split dev`，holdout 只在阶段验收显式运行。
+7. `holdout` 结果不参与调参；用 holdout 调过一次即作废并替换。

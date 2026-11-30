@@ -1,0 +1,11 @@
+diff --git a/tests/test_hidden_preview_offbyone.py b/tests/test_hidden_preview_offbyone.py
+new file mode 100644
+index 0000000..df8415b
+--- /dev/null
++++ b/tests/test_hidden_preview_offbyone.py
+@@ -0,0 +1,5 @@
++from src.formatting import preview
++
++
++def test_preview_keeps_full_limit():
++    assert preview('abc', 3) == 'abc'

@@ -1,0 +1,13 @@
+diff --git a/src/config.py b/src/config.py
+index 4023b59..b20ec03 100644
+--- a/src/config.py
++++ b/src/config.py
+@@ -10,7 +10,7 @@ def debug_enabled() -> bool:
+ 
+ 
+ def parse_bool(value: str) -> bool:
+-    return value == "true"
++    return value.strip().lower() in {"1", "true", "yes", "on"}
+ 
+ 
+ def parse_int(value: str) -> int:

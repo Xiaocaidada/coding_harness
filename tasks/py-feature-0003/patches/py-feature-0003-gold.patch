@@ -1,0 +1,14 @@
+diff --git a/src/text.py b/src/text.py
+index 21be943..7ea2248 100644
+--- a/src/text.py
++++ b/src/text.py
+@@ -8,3 +8,9 @@ def slugify(value: str) -> str:
+ 
+ def word_count(value: str) -> int:
+     return value.count(" ") + 1
++
++def word_frequencies(value: str) -> dict[str, int]:
++    counts = {}
++    for word in value.split():
++        counts[word] = counts.get(word, 0) + 1
++    return counts

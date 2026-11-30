@@ -1,0 +1,11 @@
+diff --git a/tests/test_hidden_median_even.py b/tests/test_hidden_median_even.py
+new file mode 100644
+index 0000000..3452752
+--- /dev/null
++++ b/tests/test_hidden_median_even.py
+@@ -0,0 +1,5 @@
++from src.stats import median
++
++
++def test_median_even_average():
++    assert median([1, 2, 3, 4]) == 2.5

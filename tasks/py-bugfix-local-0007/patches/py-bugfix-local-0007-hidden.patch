@@ -1,0 +1,12 @@
+diff --git a/tests/test_hidden_truncate_negative.py b/tests/test_hidden_truncate_negative.py
+new file mode 100644
+index 0000000..fd259de
+--- /dev/null
++++ b/tests/test_hidden_truncate_negative.py
+@@ -0,0 +1,6 @@
++from src.text import truncate
++
++
++def test_truncate_non_positive_limit():
++    assert truncate('abc', 0) == ''
++    assert truncate('abc', -1) == ''

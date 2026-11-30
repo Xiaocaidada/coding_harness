@@ -1,0 +1,13 @@
+diff --git a/tests/test_hidden_parse_int.py b/tests/test_hidden_parse_int.py
+new file mode 100644
+index 0000000..46f2257
+--- /dev/null
++++ b/tests/test_hidden_parse_int.py
+@@ -0,0 +1,7 @@
++from src.config import parse_int
++
++
++def test_parse_int_default():
++    assert parse_int('') == 0
++    assert parse_int('bad') == 0
++    assert parse_int('7') == 7

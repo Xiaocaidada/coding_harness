@@ -1,0 +1,11 @@
+diff --git a/tests/test_hidden_word_frequencies.py b/tests/test_hidden_word_frequencies.py
+new file mode 100644
+index 0000000..1d634de
+--- /dev/null
++++ b/tests/test_hidden_word_frequencies.py
+@@ -0,0 +1,5 @@
++from src.text import word_frequencies
++
++
++def test_word_frequencies_counts_words():
++    assert word_frequencies('a b a') == {'a': 2, 'b': 1}

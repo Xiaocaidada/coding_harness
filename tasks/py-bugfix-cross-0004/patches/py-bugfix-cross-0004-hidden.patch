@@ -1,0 +1,11 @@
+diff --git a/tests/test_hidden_summarize_median.py b/tests/test_hidden_summarize_median.py
+new file mode 100644
+index 0000000..eac3422
+--- /dev/null
++++ b/tests/test_hidden_summarize_median.py
+@@ -0,0 +1,5 @@
++from src.formatting import summarize_median
++
++
++def test_summarize_median_even():
++    assert summarize_median([1, 2, 3, 4]) == 'median=2.5'

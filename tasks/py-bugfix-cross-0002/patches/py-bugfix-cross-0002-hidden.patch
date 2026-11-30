@@ -1,0 +1,11 @@
+diff --git a/tests/test_hidden_preview_ellipsis.py b/tests/test_hidden_preview_ellipsis.py
+new file mode 100644
+index 0000000..14f0bd5
+--- /dev/null
++++ b/tests/test_hidden_preview_ellipsis.py
+@@ -0,0 +1,5 @@
++from src.formatting import preview
++
++
++def test_preview_adds_ellipsis():
++    assert preview('abcdef', 5) == 'ab...'

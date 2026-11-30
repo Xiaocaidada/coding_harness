@@ -1,0 +1,15 @@
+diff --git a/tests/test_hidden_stats_debug2.py b/tests/test_hidden_stats_debug2.py
+new file mode 100644
+index 0000000..2cadffe
+--- /dev/null
++++ b/tests/test_hidden_stats_debug2.py
+@@ -0,0 +1,9 @@
++from src.stats import median, range_value
++
++
++def test_median_even_debug2():
++    assert median([1, 2, 3, 4]) == 2.5
++
++
++def test_range_inclusive_debug2():
++    assert range_value([1, 3]) == 3

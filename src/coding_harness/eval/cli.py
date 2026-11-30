@@ -10,7 +10,7 @@ from pathlib import Path
 
 from coding_harness.runtime.model import ModelConfig
 
-from .loader import TaskError, discover_tasks
+from .loader import TaskError, discover_tasks, select_split
 from .runner import run_eval
 from .sandbox import DockerSandbox
 
@@ -34,6 +34,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     run = subparsers.add_parser("run", help="run the evaluation suite")
     run.add_argument("--tasks", default="tasks")
+    run.add_argument("--split", choices=("dev", "holdout", "all"), default=None)
     run.add_argument("--agent", choices=("noop", "reference", "baseline"))
     run.add_argument("--repeat", type=int, default=1)
     run.add_argument("--out", default="runs")
@@ -70,6 +71,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     validate = subparsers.add_parser("validate", help="validate task manifests")
     validate.add_argument("--tasks", default="tasks")
+    validate.add_argument("--split", choices=("dev", "holdout", "all"), default="all")
     return parser
 
 
@@ -83,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if args.command == "validate":
+        tasks = select_split(tasks, args.split)
         for task in tasks:
             print(f"{task.id} v{task.version} mode={task.grading.mode} category={task.category}")
         return 0
@@ -107,6 +110,11 @@ def main(argv: list[str] | None = None) -> int:
     elif not args.agent:
         print("--agent is required unless --resume is used", file=sys.stderr)
         return 1
+
+    split = args.split
+    if split is None:
+        split = resume_config.get("split", "dev") if resume_config else "dev"
+    tasks = select_split(tasks, split)
 
     if args.only:
         wanted = set(args.only)
@@ -183,6 +191,7 @@ def main(argv: list[str] | None = None) -> int:
         resume_dir=Path(args.resume) if args.resume else None,
         approval_mode=approval_mode,
         approval_handler=approval_handler,
+        split=split,
     )
     resolved = sum(1 for result in summary.results if result["resolved"])
     graded = sum(
