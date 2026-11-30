@@ -55,6 +55,8 @@ def _harness_commit() -> str:
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     return completed.stdout.strip() if completed.returncode == 0 else "uncommitted"
 
@@ -406,7 +408,7 @@ def _run_one(
             if baseline_result.end_reason == "error":
                 raise RuntimeError(baseline_result.answer or "baseline model error")
             remove_harness_dir(solve_workspace)
-            patch_text = capture_patch(solve_workspace)
+            patch_text = capture_patch(solve_workspace) or ""
         else:
             answer, patch_text, solve_ms = _solve(task, sandbox, agent, solve_workspace)
             trace_file = write_fake_trace(

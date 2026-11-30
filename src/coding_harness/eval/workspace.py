@@ -28,7 +28,14 @@ def safe_rmtree(path: Path) -> None:
 
 
 def _run(args: list[str], cwd: Path, *, check: bool = True) -> subprocess.CompletedProcess:
-    completed = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    completed = subprocess.run(
+        args,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     if check and completed.returncode != 0:
         raise WorkspaceError(
             f"{' '.join(args)} failed in {cwd}: {completed.stderr.strip()}"
@@ -79,7 +86,7 @@ def copy_repo(task: Task, destination: Path) -> Path:
 def capture_patch(workspace: Path) -> str:
     _run(["git", "add", "-A"], workspace)
     completed = _run(["git", "diff", "--cached", "--binary", "HEAD"], workspace)
-    return completed.stdout
+    return completed.stdout or ""
 
 
 def remove_harness_dir(workspace: Path) -> None:

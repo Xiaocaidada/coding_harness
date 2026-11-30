@@ -108,12 +108,16 @@ def _git_info(workspace: Path) -> tuple[str, str]:
         cwd=workspace,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         cwd=workspace,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     return (
         branch.stdout.strip() if branch.returncode == 0 else "unknown",

@@ -122,6 +122,8 @@ def git_apply(workspace: Path, patch_text: str) -> tuple[bool, str]:
         cwd=workspace,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     if check.returncode != 0:
         return False, check.stderr.strip()
@@ -130,5 +132,7 @@ def git_apply(workspace: Path, patch_text: str) -> tuple[bool, str]:
         cwd=workspace,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     return applied.returncode == 0, applied.stderr.strip()
