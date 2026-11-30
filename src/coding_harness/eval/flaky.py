@@ -14,7 +14,18 @@ class TaskFlakiness:
     repeats: int
     resolved: int
     outcomes: tuple[str, ...]
+    signatures: tuple[str, ...]
     flaky: bool
+
+
+def _signature(result: dict) -> str:
+    f2p = result.get("f2p", {})
+    p2p = result.get("p2p", {})
+    return (
+        f"{result.get('outcome')}:"
+        f"f2p={f2p.get('passed', 0)}/{f2p.get('total', 0)}:"
+        f"p2p={p2p.get('passed', 0)}/{p2p.get('total', 0)}"
+    )
 
 
 def analyze_tasks(results: list[dict]) -> list[TaskFlakiness]:
@@ -27,13 +38,15 @@ def analyze_tasks(results: list[dict]) -> list[TaskFlakiness]:
         resolved = sum(1 for item in items if item.get("resolved"))
         repeats = len(items)
         outcomes = tuple(str(item.get("outcome", "")) for item in items)
+        signatures = tuple(_signature(item) for item in items)
         rows.append(
             TaskFlakiness(
                 task_id=task_id,
                 repeats=repeats,
                 resolved=resolved,
                 outcomes=outcomes,
-                flaky=repeats > 1 and 0 < resolved < repeats,
+                signatures=signatures,
+                flaky=repeats > 1 and len(set(signatures)) > 1,
             )
         )
     return rows

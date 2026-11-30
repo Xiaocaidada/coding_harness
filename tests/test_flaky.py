@@ -54,6 +54,15 @@ def test_single_repeat_is_not_flagged() -> None:
     assert analyze_tasks([_row("t1", 1, True)])[0].flaky is False
 
 
+def test_partial_test_variance_is_flaky() -> None:
+    first = _row("t1", 1, False)
+    second = _row("t1", 2, False)
+    second["f2p"] = {"passed": 1, "total": 2}
+    second["p2p"] = {"passed": 1, "total": 2}
+
+    assert analyze_tasks([first, second])[0].flaky is True
+
+
 def test_infra_error_rate() -> None:
     rows = [
         _row("t1", 1, True),
