@@ -150,7 +150,7 @@ ContextSources  ──build──▶  ContextEnvelope  ──render──▶  Re
 | 7 | `task` | turn | user | ✓ | 4 000 | 永不截断、永不丢弃 |
 | 8 | `retrieved` | turn | derived + untrusted | ✓ | 12 000 | top-k + 去重 |
 | 9 | `memory` | slow | agent | ✓ | 4 000 | M3 起启用，可空 |
-| 10 | `plan` | volatile | agent | ✗ | 1 500 | todo 状态导出，可丢 |
+| 10 | `plan` | volatile | agent | ✗ | 1 500 | planner 计划导出，可空 |
 | 11 | `history` | volatile | user/agent | ✗ | 20 000 | 最近 N 轮 + 抽取式摘要 |
 | 12 | `tool_results` | volatile | untrusted | ✗ | 40 000 | keep_last + 逐条截断 |
 | 13 | `turn_directive` | volatile | system | ✗ | 300 | 永远最后 |

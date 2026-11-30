@@ -86,6 +86,7 @@ def run_baseline(
     cancel_event: threading.Event | None = None,
     stop_reason: str | Callable[[], str] = "cancelled",
     event_sink: Callable[[dict], None] | None = None,
+    plan: str | None = None,
 ) -> BaselineResult:
     started = time.monotonic()
     store = CheckpointStore(trace_dir / "session.db")
@@ -319,6 +320,7 @@ def run_baseline(
                 retrieved=retrieved_items,
                 compaction=True,
                 tool_specs=tool_text,
+                plan=plan,
             )
             estimated_input_total += envelope["accounting"]["estimated_input"]
             expected_hit_tokens_total += envelope["cache"]["expected_hit_tokens"]

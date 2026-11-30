@@ -46,6 +46,7 @@ class SessionSpec:
     approval_timeout_s: float = 300.0
     approval_handler: Callable[[PolicyDecision, str, str, dict], bool] | None = None
     session_id: str | None = None
+    plan: str | None = None
 
 
 @dataclass(frozen=True)

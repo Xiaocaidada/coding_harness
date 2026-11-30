@@ -254,6 +254,7 @@ def _build_envelope(
     retrieved: list[dict] | None = None,
     compaction: bool = False,
     tool_specs: str | None = None,
+    plan: str | None = None,
 ) -> tuple[dict, list[dict]]:
     safety_margin = max(256, window // 20)
     available = window - reserved_output - safety_margin
@@ -341,6 +342,19 @@ def _build_envelope(
             )
             for item in (retrieved or [])
         ]
+        plan_items: list[dict] = []
+        if plan:
+            shown, truncated = _truncate(plan, 1_500, "plan")
+            plan_items.append(
+                make_item(
+                    "plan:planner",
+                    "agent",
+                    "plan://planner/v1",
+                    shown,
+                    truncated,
+                    {"role": "planner"},
+                )
+            )
 
         sections = [
             make_section(
@@ -401,7 +415,7 @@ def _build_envelope(
             ),
             make_section("retrieved", retrieved_items),
             make_section("memory", []),
-            make_section("plan", []),
+            make_section("plan", plan_items),
             make_section("history", history_items),
             make_section("tool_results", tool_items),
             make_section(

@@ -8,7 +8,7 @@ import secrets
 import subprocess
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -20,7 +20,9 @@ from coding_harness.runtime.metrics import (
     truncation_rate,
 )
 from coding_harness.runtime.model import ModelConfig
+from coding_harness.runtime.planner import PlannerConfig, PlannerResult, run_planner
 from coding_harness.runtime.pricing import PRICING_VERSION
+from coding_harness.runtime.trace import TraceRecorder
 
 from .fake_trace import write_fake_trace
 from .flaky import write_flaky_json
@@ -65,6 +67,26 @@ def _harness_commit() -> str:
 def _task_set_version(tasks: list[Task]) -> str:
     keys = "\n".join(sorted(task.task_set_key for task in tasks))
     return sha256(keys.encode("utf-8")).hexdigest()
+
+
+def _budget_after_planner(task: Task, planner: PlannerResult) -> Task:
+    budget = task.budget
+    return replace(
+        task,
+        budget=replace(
+            budget,
+            wall_seconds=max(
+                0, budget.wall_seconds - planner.wall_ms // 1000
+            ),
+            max_tokens=max(
+                1,
+                budget.max_tokens - planner.tokens_in - planner.tokens_out,
+            ),
+            max_cost_usd=max(
+                0.0, budget.max_cost_usd - planner.cost_usd
+            ),
+        ),
+    )
 
 
 def _patch_stats(patch_text: str) -> dict[str, int]:
@@ -210,6 +232,7 @@ def run_eval(
     approval_mode: str | None = None,
     approval_handler: Callable[..., bool] | None = None,
     split: str = "dev",
+    planner: bool = False,
 ) -> RunSummary:
     sandbox = sandbox or DockerSandbox()
     if agent == "baseline" and baseline_config is None:
@@ -234,6 +257,7 @@ def run_eval(
         context_window = int(config.get("context_window", context_window))
         if approval_mode is None:
             approval_mode = config.get("approval_mode", "full_auto")
+        planner = bool(config.get("planner", planner))
         loaded = _load_results_file(output_dir / "results.jsonl")
         results = [
             row
@@ -275,6 +299,7 @@ def run_eval(
             "context_window": context_window,
             "approval_mode": approval_mode,
             "split": split,
+            "planner": planner,
             "pricing_version": PRICING_VERSION,
             "started_at": _utc_now(),
         }
@@ -304,6 +329,7 @@ def run_eval(
                 resume=resume_dir is not None,
                 approval_mode=approval_mode or "full_auto",
                 approval_handler=approval_handler,
+                planner=planner,
             )
             results.append(result)
             _write_results_file(results_path, results)
@@ -331,6 +357,7 @@ def _run_one(
     resume: bool = False,
     approval_mode: str = "full_auto",
     approval_handler: Callable[..., bool] | None = None,
+    planner: bool = False,
 ) -> dict:
     started = time.monotonic()
     solve_ms = 0
@@ -360,6 +387,17 @@ def _run_one(
     tokenizer_id = "n/a"
     end_reason = ""
     trace_rel: str | None = None
+    planner_status = "disabled"
+    planner_valid = False
+    planner_fallback = False
+    planner_tokens_in = 0
+    planner_tokens_out = 0
+    planner_cost_usd = 0.0
+    planner_wall_ms = 0
+    planner_attempts = 0
+    planner_plan_sha = ""
+    planner_error = ""
+    planner_trace_rel: str | None = None
     model_name = baseline_config.model if baseline_config else f"fake:{agent}"
 
     try:
@@ -374,11 +412,67 @@ def _run_one(
 
             if baseline_config is None:
                 raise ValueError("baseline agent requires a model configuration")
+
+            executor_task = task
+            plan_text = None
+            planner_result = None
+            if planner:
+                planner_trace_dir = trace_dir / "planner"
+                planner_session_id = (
+                    f"{run_id}-{task.id}-r{repeat}-planner"
+                )
+                recorder = TraceRecorder(
+                    planner_trace_dir, planner_session_id
+                )
+                try:
+                    planner_result = run_planner(
+                        task,
+                        solve_workspace,
+                        baseline_config,
+                        config=PlannerConfig(
+                            token_budget=min(
+                                8_000, task.budget.max_tokens
+                            ),
+                            wall_budget_ms=min(
+                                120_000, task.budget.wall_seconds * 1000
+                            ),
+                        ),
+                        trace=recorder,
+                    )
+                except Exception as exc:  # noqa: BLE001 - planner fallback
+                    planner_status = "error"
+                    planner_fallback = True
+                    planner_error = f"{type(exc).__name__}: {exc}"
+                finally:
+                    recorder.close()
+                if planner_result is not None:
+                    planner_status = planner_result.status
+                    planner_valid = planner_result.valid
+                    planner_fallback = planner_result.fallback
+                    planner_tokens_in = planner_result.tokens_in
+                    planner_tokens_out = planner_result.tokens_out
+                    planner_cost_usd = planner_result.cost_usd
+                    planner_wall_ms = planner_result.wall_ms
+                    planner_attempts = planner_result.attempts
+                    planner_plan_sha = planner_result.plan_sha
+                    planner_error = planner_result.error
+                    executor_task = _budget_after_planner(
+                        task, planner_result
+                    )
+                    plan_text = (
+                        planner_result.plan_text
+                        if planner_result.valid
+                        else None
+                    )
+                planner_trace_rel = recorder.events_path.relative_to(
+                    output_dir
+                ).as_posix()
+
             service = HarnessService()
             try:
                 baseline_result = service.run_sync(
                     SessionSpec(
-                        task=task,
+                        task=executor_task,
                         workspace=solve_workspace,
                         trace_dir=trace_dir,
                         model_config=baseline_config,
@@ -390,19 +484,20 @@ def _run_one(
                         harness_commit=_harness_commit(),
                         approval_mode=approval_mode,
                         approval_handler=approval_handler,
+                        plan=plan_text,
                     )
                 )
             finally:
                 service.close()
             answer = baseline_result.answer
-            solve_ms = baseline_result.duration_ms
+            solve_ms = baseline_result.duration_ms + planner_wall_ms
             steps = baseline_result.steps
             tool_calls = baseline_result.tool_calls
             tool_errors = baseline_result.tool_errors
             duplicate_calls = baseline_result.duplicate_calls
-            tokens_in = baseline_result.tokens_in
-            tokens_out = baseline_result.tokens_out
-            cost_usd = baseline_result.cost_usd
+            tokens_in = baseline_result.tokens_in + planner_tokens_in
+            tokens_out = baseline_result.tokens_out + planner_tokens_out
+            cost_usd = baseline_result.cost_usd + planner_cost_usd
             pricing_version = baseline_result.pricing_version
             estimated_input = baseline_result.estimated_input
             actual_input = baseline_result.actual_input
@@ -511,6 +606,17 @@ def _run_one(
         "workspace_snapshot_sha": snapshot,
         "failure_codes": [] if grade.resolved else [grade.outcome.value],
         "agent_end_reason": end_reason,
+        "planner_status": planner_status,
+        "planner_valid": planner_valid,
+        "planner_fallback": planner_fallback,
+        "planner_tokens_in": planner_tokens_in,
+        "planner_tokens_out": planner_tokens_out,
+        "planner_cost_usd": planner_cost_usd,
+        "planner_wall_ms": planner_wall_ms,
+        "planner_attempts": planner_attempts,
+        "planner_plan_sha": planner_plan_sha,
+        "planner_error": planner_error,
+        "planner_trace_path": planner_trace_rel,
         "trace_path": trace_rel,
         "detail": detail,
     }

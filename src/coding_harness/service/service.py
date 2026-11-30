@@ -586,6 +586,7 @@ class HarnessService:
             cancel_event=record.cancel_event,
             stop_reason=lambda: record.stop_reason,
             event_sink=emit_trace_event if self._log_events else None,
+            plan=spec.plan,
         )
 
     def _wrap_external_handler(

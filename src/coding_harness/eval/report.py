@@ -251,6 +251,44 @@ def write_report(results: list[dict], config: dict, path: Path) -> None:
     lines += _markdown_table(["metric", "value"], context_rows)
     lines.append("")
 
+    planner_rows = [
+        result
+        for result in results
+        if result.get("planner_status") not in {None, "disabled"}
+    ]
+    if planner_rows:
+        planner_valid = sum(
+            1 for result in planner_rows if result.get("planner_valid")
+        )
+        planner_fallback = sum(
+            1 for result in planner_rows if result.get("planner_fallback")
+        )
+        planner_tokens_in = sum(
+            result.get("planner_tokens_in", 0) for result in planner_rows
+        )
+        planner_tokens_out = sum(
+            result.get("planner_tokens_out", 0) for result in planner_rows
+        )
+        planner_cost = sum(
+            result.get("planner_cost_usd", 0.0) for result in planner_rows
+        )
+        planner_wall = sum(
+            result.get("planner_wall_ms", 0) for result in planner_rows
+        )
+        lines += ["### Planner", ""]
+        lines += _markdown_table(
+            ["metric", "value"],
+            [
+                ["runs", str(len(planner_rows))],
+                ["valid rate", _rate(planner_valid, len(planner_rows))],
+                ["fallback rate", _rate(planner_fallback, len(planner_rows))],
+                ["tokens in / out", f"{planner_tokens_in} / {planner_tokens_out}"],
+                ["cost usd", f"{planner_cost:.4f}"],
+                ["wall ms", str(planner_wall)],
+            ],
+        )
+        lines.append("")
+
     if config.get("agent") == "baseline":
         notes = [
             "- baseline runs use a real model; token counts come from provider usage.",

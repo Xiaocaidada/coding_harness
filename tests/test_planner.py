@@ -1,17 +1,23 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from jsonschema import Draft202012Validator
 
 from coding_harness.eval.loader import load_task
+from coding_harness.eval.models import Budget
+from coding_harness.eval.runner import _budget_after_planner
+from coding_harness.runtime import loop as loop_module
 from coding_harness.runtime.model import ModelConfig, ModelResult
 from coding_harness.runtime.planner import (
     PlannerConfig,
+    PlannerResult,
     PlanValidationError,
     run_planner,
     validate_plan,
 )
+from coding_harness.runtime.tools import ToolResult
 from coding_harness.runtime.trace import TraceRecorder
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -236,3 +242,131 @@ def test_run_planner_client_error_falls_back(tmp_path: Path) -> None:
     assert result.fallback is True
     assert result.status == "error"
     assert "RuntimeError: model down" in result.error
+
+
+def test_budget_after_planner_subtracts_consumption() -> None:
+    planner = PlannerResult(
+        plan=None,
+        plan_text="",
+        plan_sha="",
+        valid=False,
+        fallback=True,
+        status="fallback",
+        tokens_in=100,
+        tokens_out=20,
+        cost_usd=0.2,
+        wall_ms=5_000,
+        attempts=1,
+    )
+    task = replace(
+        TASK,
+        budget=Budget(
+            wall_seconds=900,
+            max_steps=60,
+            max_tokens=200_000,
+            max_cost_usd=0.5,
+        ),
+    )
+
+    adjusted = _budget_after_planner(task, planner)
+
+    assert adjusted.budget.wall_seconds == 895
+    assert adjusted.budget.max_tokens == 199_880
+    assert adjusted.budget.max_cost_usd == pytest.approx(0.3)
+
+
+class FakeSandbox:
+    def start_session(self, *, image: str, workspace: Path) -> str:
+        return "container-1"
+
+    def stop_session(self, container_id: str) -> None:
+        return None
+
+
+class FakeTools:
+    def __init__(self, workspace: Path, sandbox: FakeSandbox, container_id: str) -> None:
+        self.workspace = workspace
+
+    def execute(self, name: str, args: dict) -> ToolResult:
+        raise AssertionError("tools must not run for a final-only response")
+
+
+class CapturingClient:
+    def __init__(self, response: ModelResult) -> None:
+        self.response = response
+        self.messages: list[dict] = []
+
+    def chat(self, messages: list[dict], tools: list[dict] | None = None) -> ModelResult:
+        self.messages = messages
+        return self.response
+
+
+def test_run_baseline_injects_plan_into_context(
+    tmp_path: Path, monkeypatch
+) -> None:
+    workspace = _workspace(tmp_path)
+    client = CapturingClient(_result('{"final": "done"}'))
+    monkeypatch.setattr(loop_module, "DockerSandbox", FakeSandbox)
+    monkeypatch.setattr(loop_module, "BaselineTools", FakeTools)
+    monkeypatch.setattr(loop_module, "_git_info", lambda workspace: ("main", "abc"))
+    monkeypatch.setattr(loop_module, "fs_snapshot_sha", lambda workspace: "0" * 64)
+    monkeypatch.setattr(loop_module, "ChatClient", lambda config: client)
+
+    result = loop_module.run_baseline(
+        TASK,
+        workspace,
+        tmp_path / "trace",
+        _config(),
+        FakeSandbox(),
+        max_steps=1,
+        context_window=8_192,
+        plan='{"summary": "planned path"}',
+    )
+
+    assert result.end_reason == "completed"
+    assert any("planned path" in message["content"] for message in client.messages)
+
+
+def test_report_includes_planner_metrics(tmp_path: Path) -> None:
+    from coding_harness.eval.report import write_report
+
+    row = {
+        "run_id": "run_test",
+        "task_id": "t1",
+        "task_version": 1,
+        "category": "bugfix-localized",
+        "repeat": 1,
+        "outcome": "failed_tests",
+        "resolved": False,
+        "f2p": {"passed": 0, "total": 1},
+        "p2p": {"passed": 1, "total": 1},
+        "steps": 1,
+        "tokens_in": 10,
+        "tokens_out": 5,
+        "detail": "",
+        "planner_status": "ok",
+        "planner_valid": True,
+        "planner_fallback": False,
+        "planner_tokens_in": 3,
+        "planner_tokens_out": 2,
+        "planner_cost_usd": 0.0,
+        "planner_wall_ms": 100,
+    }
+    config = {
+        "run_id": "run_test",
+        "agent": "baseline",
+        "model": "test-model",
+        "harness_commit": "abc",
+        "task_set_version": "v1",
+        "repeats": 1,
+        "started_at": "2026-11-30T00:00:00Z",
+    }
+    path = tmp_path / "report.md"
+
+    write_report([row], config, path)
+
+    text = path.read_text(encoding="utf-8")
+    assert "### Planner" in text
+    assert "valid rate" in text
+    assert "fallback rate" in text
+    assert "3 / 2" in text

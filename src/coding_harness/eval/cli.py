@@ -36,6 +36,11 @@ def _build_parser() -> argparse.ArgumentParser:
     run.add_argument("--tasks", default="tasks")
     run.add_argument("--split", choices=("dev", "holdout", "all"), default=None)
     run.add_argument("--agent", choices=("noop", "reference", "baseline"))
+    run.add_argument(
+        "--planner",
+        action="store_true",
+        help="run the read-only planner before the baseline executor",
+    )
     run.add_argument("--repeat", type=int, default=1)
     run.add_argument("--out", default="runs")
     run.add_argument(
@@ -192,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
         approval_mode=approval_mode,
         approval_handler=approval_handler,
         split=split,
+        planner=args.planner,
     )
     resolved = sum(1 for result in summary.results if result["resolved"])
     graded = sum(
