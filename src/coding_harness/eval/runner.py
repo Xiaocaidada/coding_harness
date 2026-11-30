@@ -23,6 +23,7 @@ from coding_harness.runtime.model import ModelConfig
 from coding_harness.runtime.pricing import PRICING_VERSION
 
 from .fake_trace import write_fake_trace
+from .flaky import write_flaky_json
 from .grading import GradeResult, grade_task
 from .loader import REPO_ROOT
 from .models import Outcome, Task
@@ -312,6 +313,7 @@ def run_eval(
         config=config,
         path=output_dir / "report.md",
     )
+    write_flaky_json(results, output_dir / "flaky.json")
     return RunSummary(run_id=run_id, output_dir=output_dir, results=results, config=config)
 
 

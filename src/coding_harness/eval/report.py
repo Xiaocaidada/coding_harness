@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from coding_harness.eval.flaky import analyze_tasks, infra_error_rate
 from coding_harness.runtime.metrics import (
     cache_hit_ratio,
     retrieval_hit_rate,
@@ -50,6 +51,7 @@ def write_report(results: list[dict], config: dict, path: Path) -> None:
         f"- resolved: {resolved}",
         f"- resolved rate (graded): {_rate(resolved, graded)}",
         f"- infra_error: {infra}",
+        f"- infra_error rate: {_rate(infra, total)}",
         "",
     ]
 
@@ -82,6 +84,26 @@ def write_report(results: list[dict], config: dict, path: Path) -> None:
             ],
         ],
     )
+    lines.append("")
+
+    flaky_rows = analyze_tasks(results)
+    if any(row.repeats > 1 for row in flaky_rows):
+        lines += ["### Flaky tasks", ""]
+        lines += _markdown_table(
+            ["task", "repeats", "resolved", "outcomes", "flaky"],
+            [
+                [
+                    row.task_id,
+                    str(row.repeats),
+                    str(row.resolved),
+                    ", ".join(row.outcomes),
+                    "yes" if row.flaky else "no",
+                ]
+                for row in flaky_rows
+            ],
+        )
+    else:
+        lines += ["### Flaky tasks", "", "n/a (repeats=1)"]
     lines.append("")
 
     outcomes = Counter(result["outcome"] for result in results)
