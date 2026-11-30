@@ -314,6 +314,15 @@ def test_resume_keeps_session_id(tmp_path: Path, monkeypatch) -> None:
     assert len(FakeTools.calls) == 1
 
 
+def test_dot_session_id_is_rejected(tmp_path: Path, monkeypatch) -> None:
+    spec = _spec(tmp_path, monkeypatch, [])
+    service = HarnessService()
+
+    with pytest.raises(ValueError):
+        service.create_session(replace(spec, session_id="."))
+    service.close()
+
+
 def test_log_events_emits_structured_trace_lines(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:

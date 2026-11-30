@@ -164,7 +164,9 @@ class HarnessService:
         prepare: Callable[[SessionLayout], None] | None = None,
     ) -> SessionInfo:
         session_id = self._resolve_session_id(spec)
-        if not _SESSION_ID_PATTERN.fullmatch(session_id):
+        if session_id in {".", ".."} or not _SESSION_ID_PATTERN.fullmatch(
+            session_id
+        ):
             raise ValueError(f"invalid session id: {session_id}")
         layout = None
         layout_created = False

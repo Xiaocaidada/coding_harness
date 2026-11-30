@@ -96,7 +96,7 @@ daemon 把同一 runtime 暴露为本地 HTTP 服务，新增一个信任边界�
 - 默认只绑 `127.0.0.1`；非 loopback 必须显式 `--allow-remote`
 - 所有 `/v1` 与 `/metrics` 请求需要 `Authorization: Bearer <token>`；比较使用 `hmac.compare_digest`
 - token 只从 `HARNESS_API_TOKEN` 读取，不写日志、不回显
-- `task_id` 与 `repo` 都是白名单名称，解析后必须位于 `tasks/` 或 `workspace-root` 内
+- `task_id` 与 `repo` 都是白名单名称，拒绝 `.`/`..`，解析后必须位于 `tasks/` 或 `workspace-root` 内
 - 请求体上限 1 MiB；最大会话数；单会话 `max_steps` 上限
 - 会话 workspace 隔离在 `state/sessions/<id>/workspace`；容器仍使用加固参数
 - 关闭 CORS；本地不终止 TLS，远程部署由反向代理负责

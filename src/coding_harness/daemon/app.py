@@ -7,6 +7,7 @@ import hmac
 import json
 import re
 import shutil
+import threading
 import time
 from collections import Counter
 from contextlib import asynccontextmanager
@@ -40,6 +41,12 @@ from .config import DaemonConfig
 from .tasks import build_repo_task
 
 _NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def _valid_name(name: str) -> bool:
+    return bool(_NAME.fullmatch(name)) and name not in {".", ".."}
+
+
 _ACTIVE = frozenset(
     {
         SessionStatus.CREATED,
@@ -113,7 +120,7 @@ def _resolve_repo(config: DaemonConfig, name: str) -> Path:
             status_code=400,
             detail="repo sessions require --workspace-root",
         )
-    if not _NAME.fullmatch(name):
+    if not _valid_name(name):
         raise ValueError("invalid repo name")
     root = config.workspace_root.resolve()
     candidate = (root / name).resolve()
@@ -148,6 +155,7 @@ def create_app(service: HarnessService, config: DaemonConfig) -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
+    create_lock = threading.Lock()
 
     @app.middleware("http")
     async def limit_body(request: Request, call_next):
@@ -215,14 +223,13 @@ def create_app(service: HarnessService, config: DaemonConfig) -> FastAPI:
 
     router = APIRouter(prefix="/v1", dependencies=[Depends(require_token)])
 
-    @router.post("/sessions", status_code=201)
-    def create_session(body: CreateSessionBody):
+    def _create_session(body: CreateSessionBody):
         if _active_count(service) >= config.max_sessions:
             raise HTTPException(status_code=429, detail="session limit reached")
 
         repo_path: Path | None = None
         if body.task_id is not None:
-            if not _NAME.fullmatch(body.task_id):
+            if not _valid_name(body.task_id):
                 raise ValueError("invalid task_id")
             tasks_root = config.tasks_dir.resolve()
             task_path = (tasks_root / body.task_id).resolve()
@@ -276,6 +283,11 @@ def create_app(service: HarnessService, config: DaemonConfig) -> FastAPI:
             shutil.rmtree(layout.root, ignore_errors=True)
             raise
         return _info_payload(info)
+
+    @router.post("/sessions", status_code=201)
+    def create_session(body: CreateSessionBody):
+        with create_lock:
+            return _create_session(body)
 
     @router.get("/sessions")
     def list_sessions():

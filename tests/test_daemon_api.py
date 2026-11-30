@@ -333,6 +333,22 @@ def test_stats_and_metrics_include_trace_aggregates(
         assert 'harness_sessions_total{status="completed"} 1' in text
 
 
+def test_dot_names_are_rejected(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "repos").mkdir()
+    _, _, app = _build(tmp_path, monkeypatch, [])
+
+    with TestClient(app) as client:
+        for name in (".", ".."):
+            for key in ("task_id", "repo"):
+                response = client.post(
+                    "/v1/sessions", json={key: name}, headers=AUTH
+                )
+                assert response.status_code == 400, (key, name, response.text)
+                assert (
+                    response.json()["error"]["code"] == "invalid_request"
+                )
+
+
 def test_repo_session_copies_managed_workspace(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -382,3 +398,19 @@ def test_main_requires_token(monkeypatch) -> None:
     monkeypatch.delenv("HARNESS_API_TOKEN", raising=False)
 
     assert main(["--host", "127.0.0.1", "--port", "0"]) == 2
+
+
+def test_config_repr_hides_secrets(tmp_path: Path) -> None:
+    config = DaemonConfig(
+        state_dir=tmp_path,
+        tasks_dir=tmp_path,
+        token="secret-token",
+        model_config=ModelConfig(
+            base_url="http://example.invalid",
+            model="test-model",
+            api_key="sk-secret",
+        ),
+    )
+
+    assert "secret-token" not in repr(config)
+    assert "sk-secret" not in repr(config.model_config)

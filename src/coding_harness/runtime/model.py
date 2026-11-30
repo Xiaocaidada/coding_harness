@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 class ModelConfig:
     base_url: str
     model: str
-    api_key: str | None = None
+    api_key: str | None = field(default=None, repr=False)
     temperature: float = 0.0
     max_output_tokens: int = 1_024
     seed: int | None = None

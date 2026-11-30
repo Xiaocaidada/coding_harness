@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from coding_harness.eval.sandbox import DockerSandbox
@@ -14,7 +14,7 @@ from coding_harness.runtime.model import ModelConfig
 class DaemonConfig:
     state_dir: Path
     tasks_dir: Path
-    token: str
+    token: str = field(repr=False)
     model_config: ModelConfig
     workspace_root: Path | None = None
     default_image: str = "coding-harness-eval-py312:m0"
