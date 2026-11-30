@@ -2,7 +2,7 @@ from pathlib import Path
 
 from coding_harness.eval.loader import discover_tasks, load_task
 
-TASKS_ROOT = Path(__file__).resolve().parents[1] / "docs" / "fixtures" / "tasks"
+TASKS_ROOT = Path(__file__).resolve().parents[1] / "tasks"
 
 
 def test_load_sample_task() -> None:

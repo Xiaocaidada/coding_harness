@@ -6,7 +6,9 @@ from jsonschema import Draft202012Validator
 from coding_harness.runtime.envelope import ORDER, build_envelope
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = json.loads((ROOT / "docs" / "envelope.schema.json").read_text(encoding="utf-8"))
+SCHEMA = json.loads(
+    (ROOT / "docs" / "schemas" / "envelope.schema.json").read_text(encoding="utf-8")
+)
 
 
 def test_envelope_matches_schema() -> None:

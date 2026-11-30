@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator
 from .models import Budget, Grading, Setup, Task
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_SCHEMA = REPO_ROOT / "docs" / "task.schema.json"
+DEFAULT_SCHEMA = REPO_ROOT / "docs" / "schemas" / "task.schema.json"
 
 
 class TaskError(ValueError):

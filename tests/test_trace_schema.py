@@ -8,7 +8,9 @@ from coding_harness.eval.fake_trace import write_fake_trace
 from coding_harness.eval.loader import load_task
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = json.loads((ROOT / "docs" / "trace.schema.json").read_text(encoding="utf-8"))
+SCHEMA = json.loads(
+    (ROOT / "docs" / "schemas" / "trace.schema.json").read_text(encoding="utf-8")
+)
 PATCH = """\
 diff --git a/src/parser.py b/src/parser.py
 --- a/src/parser.py
@@ -20,7 +22,7 @@ diff --git a/src/parser.py b/src/parser.py
 
 
 def test_fake_trace_matches_schema() -> None:
-    task = load_task(ROOT / "docs" / "fixtures" / "tasks" / "py-bugfix-0007")
+    task = load_task(ROOT / "tasks" / "py-bugfix-0007")
     with tempfile.TemporaryDirectory() as tmp:
         workspace = Path(tmp) / "repo"
         (workspace / "src").mkdir(parents=True)

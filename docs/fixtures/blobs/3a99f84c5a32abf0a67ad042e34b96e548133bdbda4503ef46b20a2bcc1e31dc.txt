@@ -1,5 +1,0 @@
-1  import re
-2  from .lexer import Token, tokenize
-3
-4  class ParseError(Exception):
-5      pass

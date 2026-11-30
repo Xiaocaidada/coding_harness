@@ -19,10 +19,10 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     run = subparsers.add_parser("run", help="run the evaluation suite")
-    run.add_argument("--tasks", default="docs/fixtures/tasks")
+    run.add_argument("--tasks", default="tasks")
     run.add_argument("--agent", choices=("noop", "reference", "baseline"), required=True)
     run.add_argument("--repeat", type=int, default=1)
-    run.add_argument("--out", default="evals/runs")
+    run.add_argument("--out", default="runs")
     run.add_argument("--only", action="append", default=[])
     run.add_argument("--docker-distro")
     run.add_argument("--base-url", default="http://192.168.29.100:8003/v1")
@@ -43,7 +43,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     validate = subparsers.add_parser("validate", help="validate task manifests")
-    validate.add_argument("--tasks", default="docs/fixtures/tasks")
+    validate.add_argument("--tasks", default="tasks")
     return parser
 
 

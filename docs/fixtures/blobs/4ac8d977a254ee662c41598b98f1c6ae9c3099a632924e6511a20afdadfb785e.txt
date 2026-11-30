@@ -1,1 +1,0 @@
-{"content":"Root cause: _scan_string treats any quote character as a terminator.\nWhen the literal is double-quoted and contains single quotes, scanning\nstops at the first inner single quote and raises ParseError.\n\nProposed patch: terminate only when ch == quote; keep the escape branch.\n\nNo files were modified because this session runs in suggest mode.","tool_calls":[]}
