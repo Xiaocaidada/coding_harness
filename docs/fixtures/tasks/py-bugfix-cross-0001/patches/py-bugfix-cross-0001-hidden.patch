@@ -1,0 +1,20 @@
+diff --git a/tests/test_hidden_preview.py b/tests/test_hidden_preview.py
+new file mode 100644
+index 0000000..6bf2ca0
+--- /dev/null
++++ b/tests/test_hidden_preview.py
+@@ -0,0 +1,14 @@
++from src.formatting import preview
++from src.text import truncate
++
++
++def test_truncate_adds_ellipsis():
++    assert truncate("abcdefghij", 5) == "ab..."
++
++
++def test_truncate_short_unchanged():
++    assert truncate("abc", 5) == "abc"
++
++
++def test_preview_uses_full_limit():
++    assert preview("abcdefghij", 6) == "abc..."

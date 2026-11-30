@@ -1,0 +1,44 @@
+diff --git a/src/parser.py b/src/parser.py
+index 0b76550..eb2efd0 100644
+--- a/src/parser.py
++++ b/src/parser.py
+@@ -26,6 +26,39 @@ class Parser:
+             raise ParseError("unexpected trailing input")
+         return Node("STRING", token.value)
+ 
++    def parse_all(self, source: str) -> list[Node]:
++        nodes = []
++        index = 0
++        length = len(source)
++        while index < length:
++            while index < length and source[index].isspace():
++                index += 1
++            if index >= length:
++                break
++            if source[index] not in ('"', "'"):
++                raise ParseError("expected string literal")
++            quote = source[index]
++            index += 1
++            value = []
++            while index < length:
++                ch = source[index]
++                if ch == "\\":
++                    index += 1
++                    if index >= length:
++                        raise ParseError("unterminated escape")
++                    value.append(source[index])
++                    index += 1
++                    continue
++                if ch == quote:
++                    break
++                value.append(ch)
++                index += 1
++            if index >= length:
++                raise ParseError("unterminated string")
++            nodes.append(Node("STRING", "".join(value)))
++            index += 1
++        return nodes
++
+     def _scan_string(self, quote: str) -> Token:
+         start = self.pos
+         self.pos += 1

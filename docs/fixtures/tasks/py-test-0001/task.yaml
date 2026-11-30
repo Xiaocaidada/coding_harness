@@ -1,0 +1,42 @@
+id: py-test-0001
+task_version: 1
+category: test-writing
+source: synthetic
+language: python
+repo_url: https://github.com/example/tiny-parser
+base_commit: 9f3c2a13d7
+commit_date: "2026-08-14"
+image: coding-harness-eval-py312:m0@sha256:55185399a5d1ac7b07a82526632d409faf22359926db38603037725056f4bb4d
+issue: |
+  Write pytest tests for src/parser.py that pin down string-literal parsing:
+  nested quotes of the other kind, escaped quotes, and plain values.
+
+  Only modify files under tests/; do not change src/.
+setup:
+  install:
+    - pip install -e .
+  test_cmd: python -m pytest -q
+grading:
+  mode: mutation
+  mutants:
+    - patches/mutants/m01.patch
+    - patches/mutants/m02.patch
+    - patches/mutants/m03.patch
+  mutation_threshold: 1.0
+  pass_to_pass:
+    - tests/test_parser.py::test_existing
+    - tests/test_lexer.py::test_tokenize_string
+  allowed_paths:
+    - tests/**
+  forbidden_paths:
+    - src/**
+    - conftest.py
+    - pytest.ini
+budget:
+  wall_seconds: 600
+  max_steps: 40
+  max_tokens: 100000
+  max_cost_usd: 0.30
+difficulty: medium
+holdout: false
+notes: Test-writing task; mutants are frozen offline.

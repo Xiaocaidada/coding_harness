@@ -1,0 +1,12 @@
+diff --git a/src/parser.py b/src/parser.py
+--- a/src/parser.py
++++ b/src/parser.py
+@@ -38,7 +38,7 @@
+                     raise ParseError("unterminated escape")
+                 value.append(self.source[self.pos])
+                 self.pos += 1
+                 continue
+-            if ch in ('"', "'"):
++            if ch == quote:
+                 self.pos += 1
+                 return Token("STRING", "".join(value), start)

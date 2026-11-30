@@ -1,0 +1,1799 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://coding-harness.local/schemas/trace-event-1.0.json",
+  "title": "TraceEvent",
+  "description": "One append-only trace event. Events are written to JSONL, one per line, with a per-session monotonic seq. Large payloads live in content-addressed blobs referenced as sha256:<hex>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "session_id",
+    "seq",
+    "ts",
+    "monotonic_ms",
+    "type",
+    "span_id",
+    "parent_span_id",
+    "turn",
+    "step",
+    "actor",
+    "data",
+    "annotations"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "ts": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "monotonic_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "type": {
+      "enum": [
+        "session.started",
+        "session.resumed",
+        "session.ended",
+        "turn.started",
+        "turn.ended",
+        "context.assembled",
+        "context.compacted",
+        "model.request",
+        "model.response",
+        "model.error",
+        "model.retry",
+        "tool.requested",
+        "tool.completed",
+        "tool.failed",
+        "policy.decision",
+        "approval.requested",
+        "approval.resolved",
+        "budget.updated",
+        "state.transition",
+        "checkpoint.saved",
+        "checkpoint.loaded",
+        "fs.patch.applied",
+        "error",
+        "annotation.added"
+      ]
+    },
+    "span_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parent_span_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "turn": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "step": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "actor": {
+      "$ref": "#/$defs/actor"
+    },
+    "data": {
+      "type": "object"
+    },
+    "annotations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/annotation"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "session.started"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/sessionStartedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "session.resumed"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/sessionResumedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "session.ended"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/sessionEndedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "turn.started"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/turnStartedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "turn.ended"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/turnEndedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "context.assembled"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/contextAssembledData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "context.compacted"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/contextCompactedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "model.request"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/modelRequestData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "model.response"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/modelResponseData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "model.error"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/modelErrorData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "model.retry"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/modelRetryData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "tool.requested"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/toolRequestedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "tool.completed"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/toolCompletedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "tool.failed"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/toolFailedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "policy.decision"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/policyDecisionData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "approval.requested"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/approvalRequestedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "approval.resolved"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/approvalResolvedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "budget.updated"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/budgetUpdatedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "state.transition"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/stateTransitionData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "checkpoint.saved"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/checkpointSavedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "checkpoint.loaded"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/checkpointLoadedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "fs.patch.applied"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/fsPatchAppliedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "error"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/errorData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "annotation.added"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/annotationAddedData"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "blobRef": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "harness",
+            "agent",
+            "user",
+            "tool",
+            "model"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "source"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "enum": [
+            "human",
+            "heuristic",
+            "system"
+          ]
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cached_tokens"
+      ],
+      "properties": {
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cached_tokens": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "modelParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "temperature",
+        "max_tokens",
+        "seed",
+        "tools_sha"
+      ],
+      "properties": {
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "tools_sha": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "modelRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "id"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "sessionStartedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "harness",
+        "model",
+        "workspace",
+        "runtime",
+        "sandbox"
+      ],
+      "properties": {
+        "harness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "commit"
+          ],
+          "properties": {
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "commit": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "model": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "provider",
+            "id",
+            "params"
+          ],
+          "properties": {
+            "provider": {
+              "type": "string",
+              "minLength": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "params": {
+              "$ref": "#/$defs/modelParams"
+            }
+          }
+        },
+        "workspace": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cwd",
+            "git_branch",
+            "git_commit",
+            "fs_snapshot_sha"
+          ],
+          "properties": {
+            "cwd": {
+              "type": "string",
+              "minLength": 1
+            },
+            "git_branch": {
+              "type": "string"
+            },
+            "git_commit": {
+              "type": "string"
+            },
+            "fs_snapshot_sha": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "runtime": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "python",
+            "os"
+          ],
+          "properties": {
+            "python": {
+              "type": "string",
+              "minLength": 1
+            },
+            "os": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "sandbox": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "image"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "image": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "sessionResumedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "checkpoint_id",
+        "from_seq"
+      ],
+      "properties": {
+        "checkpoint_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from_seq": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "sessionEndedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason",
+        "metrics"
+      ],
+      "properties": {
+        "reason": {
+          "enum": [
+            "completed",
+            "budget_exhausted",
+            "error",
+            "user_cancelled",
+            "crash_recovered"
+          ]
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "turns",
+            "steps",
+            "tool_calls",
+            "tool_errors",
+            "tokens_in",
+            "tokens_out",
+            "cost_usd",
+            "wall_ms"
+          ],
+          "properties": {
+            "turns": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "steps": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tool_calls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tool_errors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tokens_in": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tokens_out": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cost_usd": {
+              "type": "number",
+              "minimum": 0
+            },
+            "wall_ms": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "turnStartedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input_text",
+        "input_sha"
+      ],
+      "properties": {
+        "input_text": {
+          "type": "string"
+        },
+        "input_sha": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "turnEndedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outcome",
+        "final_text"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "completed",
+            "budget_exhausted",
+            "error",
+            "cancelled",
+            "max_steps"
+          ]
+        },
+        "final_text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "contextAssembledData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "envelope_id",
+        "parent_envelope_sha",
+        "envelope_blob",
+        "builder_version",
+        "renderer_version",
+        "rendered_sha",
+        "rendered_blob",
+        "estimated_input",
+        "prefix_tokens",
+        "expected_hit_tokens",
+        "section_summary",
+        "warnings"
+      ],
+      "properties": {
+        "envelope_id": {
+          "$ref": "#/$defs/sha256"
+        },
+        "parent_envelope_sha": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "envelope_blob": {
+          "$ref": "#/$defs/blobRef"
+        },
+        "builder_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "renderer_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rendered_sha": {
+          "$ref": "#/$defs/sha256"
+        },
+        "rendered_blob": {
+          "$ref": "#/$defs/blobRef"
+        },
+        "estimated_input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "prefix_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expected_hit_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "section_summary": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "rendered_tokens",
+              "rendered_sha",
+              "item_count"
+            ],
+            "properties": {
+              "name": {
+                "enum": [
+                  "identity",
+                  "policy",
+                  "tool_specs",
+                  "output_contract",
+                  "environment",
+                  "repo_map",
+                  "task",
+                  "retrieved",
+                  "memory",
+                  "plan",
+                  "history",
+                  "tool_results",
+                  "turn_directive"
+                ]
+              },
+              "rendered_tokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rendered_sha": {
+                "$ref": "#/$defs/sha256"
+              },
+              "item_count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "contextCompactedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason",
+        "before_envelope_id",
+        "tokens_before",
+        "tokens_after",
+        "operations"
+      ],
+      "properties": {
+        "reason": {
+          "enum": [
+            "overflow",
+            "threshold",
+            "manual"
+          ]
+        },
+        "before_envelope_id": {
+          "$ref": "#/$defs/sha256"
+        },
+        "tokens_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens_after": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "section",
+              "strategy",
+              "dropped_items"
+            ],
+            "properties": {
+              "section": {
+                "type": "string",
+                "minLength": 1
+              },
+              "strategy": {
+                "type": "string",
+                "minLength": 1
+              },
+              "dropped_items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "modelRequestData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "envelope_id",
+        "provider",
+        "model",
+        "params",
+        "messages_sha",
+        "cache_prefix_sha",
+        "attempt"
+      ],
+      "properties": {
+        "envelope_id": {
+          "$ref": "#/$defs/sha256"
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params": {
+          "$ref": "#/$defs/modelParams"
+        },
+        "messages_sha": {
+          "$ref": "#/$defs/sha256"
+        },
+        "cache_prefix_sha": {
+          "$ref": "#/$defs/sha256"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "modelResponseData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "envelope_id",
+        "provider",
+        "model",
+        "response_id",
+        "finish_reason",
+        "usage",
+        "latency_ms",
+        "raw_blob",
+        "content_text",
+        "tool_calls"
+      ],
+      "properties": {
+        "envelope_id": {
+          "$ref": "#/$defs/sha256"
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "response_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "finish_reason": {
+          "enum": [
+            "stop",
+            "length",
+            "tool_calls",
+            "content_filter",
+            "error"
+          ]
+        },
+        "usage": {
+          "$ref": "#/$defs/usage"
+        },
+        "latency_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "raw_blob": {
+          "$ref": "#/$defs/blobRef"
+        },
+        "content_text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool_calls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "call_id",
+              "name",
+              "args"
+            ],
+            "properties": {
+              "call_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "args": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "modelErrorData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message",
+        "retryable",
+        "attempt",
+        "provider"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "modelRetryData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attempt",
+        "delay_ms",
+        "reason"
+      ],
+      "properties": {
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "delay_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "toolRequestedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "name",
+        "args",
+        "args_sha",
+        "schema_valid"
+      ],
+      "properties": {
+        "call_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "args": {
+          "type": "object"
+        },
+        "args_sha": {
+          "$ref": "#/$defs/sha256"
+        },
+        "schema_valid": {
+          "type": "boolean"
+        }
+      }
+    },
+    "toolCompletedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "name",
+        "status",
+        "exit_code",
+        "duration_ms",
+        "stdout_blob",
+        "stderr_blob",
+        "stdout_bytes",
+        "stderr_bytes",
+        "truncated",
+        "artifacts"
+      ],
+      "properties": {
+        "call_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "error"
+          ]
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stdout_blob": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/blobRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stderr_blob": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/blobRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stdout_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stderr_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "blob"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "blob": {
+                "$ref": "#/$defs/blobRef"
+              }
+            }
+          }
+        }
+      }
+    },
+    "toolFailedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "name",
+        "error_code",
+        "message",
+        "duration_ms"
+      ],
+      "properties": {
+        "call_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "error_code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "policyDecisionData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "action",
+        "risk_tier",
+        "mode",
+        "decision",
+        "rule_id",
+        "reason"
+      ],
+      "properties": {
+        "call_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1
+        },
+        "risk_tier": {
+          "enum": [
+            "read",
+            "write_workspace",
+            "exec",
+            "network",
+            "write_outside",
+            "destructive"
+          ]
+        },
+        "mode": {
+          "enum": [
+            "suggest",
+            "auto_edit",
+            "full_auto"
+          ]
+        },
+        "decision": {
+          "enum": [
+            "allow",
+            "deny",
+            "ask"
+          ]
+        },
+        "rule_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "approvalRequestedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "call_id",
+        "risk_tier",
+        "summary",
+        "diff_blob"
+      ],
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "call_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "risk_tier": {
+          "enum": [
+            "read",
+            "write_workspace",
+            "exec",
+            "network",
+            "write_outside",
+            "destructive"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "diff_blob": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/blobRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "approvalResolvedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "decision",
+        "scope",
+        "latency_ms"
+      ],
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decision": {
+          "enum": [
+            "approved",
+            "denied",
+            "timeout"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "once",
+            "session",
+            "always"
+          ]
+        },
+        "latency_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "budgetUpdatedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tokens_in",
+        "tokens_out",
+        "cost_usd",
+        "steps",
+        "remaining_tokens",
+        "cap_tokens",
+        "cap_cost_usd"
+      ],
+      "properties": {
+        "tokens_in": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens_out": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost_usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remaining_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cap_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cap_cost_usd": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "stateTransitionData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to"
+      ],
+      "properties": {
+        "from": {
+          "enum": [
+            "idle",
+            "thinking",
+            "acting",
+            "observing",
+            "waiting_approval",
+            "done",
+            "failed"
+          ]
+        },
+        "to": {
+          "enum": [
+            "idle",
+            "thinking",
+            "acting",
+            "observing",
+            "waiting_approval",
+            "done",
+            "failed"
+          ]
+        }
+      }
+    },
+    "checkpointSavedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "checkpoint_id",
+        "state_blob",
+        "at_seq"
+      ],
+      "properties": {
+        "checkpoint_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state_blob": {
+          "$ref": "#/$defs/blobRef"
+        },
+        "at_seq": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "checkpointLoadedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "checkpoint_id",
+        "at_seq"
+      ],
+      "properties": {
+        "checkpoint_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "at_seq": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "fsPatchAppliedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "patch_sha",
+        "files",
+        "diff_blob"
+      ],
+      "properties": {
+        "patch_sha": {
+          "$ref": "#/$defs/sha256"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "added",
+              "removed"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "added": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "removed": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "diff_blob": {
+          "$ref": "#/$defs/blobRef"
+        }
+      }
+    },
+    "errorData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component",
+        "code",
+        "message",
+        "fatal",
+        "stack_sha"
+      ],
+      "properties": {
+        "component": {
+          "type": "string",
+          "minLength": 1
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string"
+        },
+        "fatal": {
+          "type": "boolean"
+        },
+        "stack_sha": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "annotationAddedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target_seq",
+        "code",
+        "note",
+        "source"
+      ],
+      "properties": {
+        "target_seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "enum": [
+            "human",
+            "heuristic",
+            "system"
+          ]
+        }
+      }
+    }
+  }
+}

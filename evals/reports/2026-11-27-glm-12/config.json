@@ -1,0 +1,24 @@
+{
+  "run_id": "run_20261127_131236_8ff6",
+  "agent": "baseline",
+  "task_set_version": "5396fdcbfbc6690dcba0935e97aa4d3f8af6d71c0d01199c2d17c6687ebf1fa3",
+  "task_ids": [
+    "py-bugfix-0007",
+    "py-bugfix-cross-0001",
+    "py-bugfix-local-0001",
+    "py-bugfix-local-0002",
+    "py-bugfix-local-0003",
+    "py-debug-0001",
+    "py-debug-0002",
+    "py-env-0001",
+    "py-feature-0001",
+    "py-feature-0002",
+    "py-qa-0001",
+    "py-test-0001"
+  ],
+  "model": "glm-4.7-flash",
+  "harness_commit": "uncommitted",
+  "repeats": 1,
+  "seed": null,
+  "started_at": "2026-11-27T13:12:36Z"
+}

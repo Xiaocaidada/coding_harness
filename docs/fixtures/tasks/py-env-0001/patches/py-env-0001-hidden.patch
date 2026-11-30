@@ -1,0 +1,17 @@
+diff --git a/tests/test_hidden_env.py b/tests/test_hidden_env.py
+new file mode 100644
+index 0000000..65f0769
+--- /dev/null
++++ b/tests/test_hidden_env.py
+@@ -0,0 +1,11 @@
++from src.config import app_mode, debug_enabled
++
++
++def test_app_mode_defaults_to_dev(monkeypatch):
++    monkeypatch.delenv("APP_MODE", raising=False)
++    assert app_mode() == "dev"
++
++
++def test_debug_disabled_by_default(monkeypatch):
++    monkeypatch.delenv("APP_MODE", raising=False)
++    assert debug_enabled() is False

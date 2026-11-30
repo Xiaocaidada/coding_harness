@@ -1,0 +1,24 @@
+diff --git a/tests/test_hidden_parse_bool.py b/tests/test_hidden_parse_bool.py
+new file mode 100644
+index 0000000..aa87178
+--- /dev/null
++++ b/tests/test_hidden_parse_bool.py
+@@ -0,0 +1,18 @@
++import pytest
++
++from src.config import parse_bool
++
++
++@pytest.mark.parametrize("value", ["true", "1", "yes", "on", "TRUE"])
++def test_truthy(value):
++    assert parse_bool(value) is True
++
++
++@pytest.mark.parametrize("value", ["false", "0", "no", "off", "FALSE"])
++def test_falsy(value):
++    assert parse_bool(value) is False
++
++
++def test_invalid_raises():
++    with pytest.raises(ValueError):
++        parse_bool("maybe")

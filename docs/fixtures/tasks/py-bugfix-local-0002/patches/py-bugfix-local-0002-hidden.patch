@@ -1,0 +1,14 @@
+diff --git a/tests/test_hidden_lexer_escape.py b/tests/test_hidden_lexer_escape.py
+new file mode 100644
+index 0000000..d2dcf8e
+--- /dev/null
++++ b/tests/test_hidden_lexer_escape.py
+@@ -0,0 +1,8 @@
++\
++from src.lexer import tokenize
++
++
++def test_tokenize_escaped_quotes():
++    tokens = tokenize(r'"a \"b\" c"')
++    assert len(tokens) == 1
++    assert tokens[0].value == 'a "b" c'

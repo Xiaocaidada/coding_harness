@@ -1,0 +1,15 @@
+diff --git a/src/config.py b/src/config.py
+index fd2467f..8a3cdfe 100644
+--- a/src/config.py
++++ b/src/config.py
+@@ -10,4 +10,9 @@ def debug_enabled() -> bool:
+ 
+ 
+ def parse_bool(value: str) -> bool:
+-    return value == "true"
++    normalized = value.strip().lower()
++    if normalized in {"true", "1", "yes", "on"}:
++        return True
++    if normalized in {"false", "0", "no", "off"}:
++        return False
++    raise ValueError(f"not a boolean: {value}")

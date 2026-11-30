@@ -1,0 +1,13 @@
+diff --git a/src/config.py b/src/config.py
+index fd2467f..d232d4d 100644
+--- a/src/config.py
++++ b/src/config.py
+@@ -2,7 +2,7 @@ import os
+ 
+ 
+ def app_mode() -> str:
+-    return os.environ["APP_MODE"]
++    return os.environ.get("APP_MODE", "dev")
+ 
+ 
+ def debug_enabled() -> bool:

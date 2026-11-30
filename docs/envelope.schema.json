@@ -1,0 +1,583 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://coding-harness.local/schemas/context-envelope-1.0.json",
+  "title": "ContextEnvelope",
+  "description": "Provider-neutral context manifest. One instance is produced per model call. Canonical ordering, trust levels, budget accounting and content hashes are part of the contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "envelope_id",
+    "session_id",
+    "turn",
+    "step",
+    "scope",
+    "parent_envelope_sha",
+    "renderer_version",
+    "builder",
+    "sections",
+    "budget",
+    "cache",
+    "accounting",
+    "warnings"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "envelope_id": {
+      "$ref": "#/$defs/sha256"
+    },
+    "session_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "turn": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "step": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "^agent:[a-z0-9][a-z0-9_-]*$"
+    },
+    "parent_envelope_sha": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "renderer_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "builder": {
+      "$ref": "#/$defs/builderConfig"
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 13,
+      "maxItems": 13,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "identity"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "policy"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "tool_specs"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "output_contract"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "environment"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "repo_map"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "task"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "retrieved"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "memory"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "plan"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "history"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "tool_results"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/section",
+          "properties": {
+            "name": {
+              "const": "turn_directive"
+            }
+          }
+        }
+      ],
+      "items": false
+    },
+    "budget": {
+      "$ref": "#/$defs/budget"
+    },
+    "cache": {
+      "$ref": "#/$defs/cacheInfo"
+    },
+    "accounting": {
+      "$ref": "#/$defs/tokenAccounting"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "mutability",
+        "cacheable",
+        "priority",
+        "quota_tokens",
+        "policy",
+        "items",
+        "dropped",
+        "overhead_tokens",
+        "rendered_tokens",
+        "rendered_sha"
+      ],
+      "properties": {
+        "name": {
+          "enum": [
+            "identity",
+            "policy",
+            "tool_specs",
+            "output_contract",
+            "environment",
+            "repo_map",
+            "task",
+            "retrieved",
+            "memory",
+            "plan",
+            "history",
+            "tool_results",
+            "turn_directive"
+          ]
+        },
+        "mutability": {
+          "enum": [
+            "stable",
+            "slow",
+            "turn",
+            "volatile"
+          ]
+        },
+        "cacheable": {
+          "type": "boolean"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "quota_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "policy": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        },
+        "dropped": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "overhead_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rendered_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rendered_sha": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "trust",
+        "source",
+        "content",
+        "blob",
+        "tokens",
+        "sha",
+        "truncated",
+        "meta"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trust": {
+          "enum": [
+            "system",
+            "user",
+            "derived",
+            "agent",
+            "untrusted"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "blob": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha": {
+          "$ref": "#/$defs/sha256"
+        },
+        "truncated": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/truncation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "meta": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "content"
+          ],
+          "properties": {
+            "content": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "required": [
+            "blob"
+          ],
+          "properties": {
+            "blob": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "truncation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason",
+        "original_tokens",
+        "shown_tokens",
+        "marker"
+      ],
+      "properties": {
+        "reason": {
+          "enum": [
+            "budget",
+            "per_item_limit",
+            "head_tail",
+            "policy"
+          ]
+        },
+        "original_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "shown_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "original_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "shown_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "marker": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "builderConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "builder_version",
+        "tokenizer_id",
+        "features",
+        "retrieval_top_k",
+        "history_keep_turns",
+        "tool_result_keep"
+      ],
+      "properties": {
+        "builder_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tokenizer_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "features": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repo_map",
+            "retrieval",
+            "plan_section",
+            "compaction",
+            "history_summary"
+          ],
+          "properties": {
+            "repo_map": {
+              "type": "boolean"
+            },
+            "retrieval": {
+              "type": "boolean"
+            },
+            "plan_section": {
+              "type": "boolean"
+            },
+            "compaction": {
+              "type": "boolean"
+            },
+            "history_summary": {
+              "type": "boolean"
+            }
+          }
+        },
+        "retrieval_top_k": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "history_keep_turns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tool_result_keep": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window",
+        "reserved_output",
+        "safety_margin",
+        "available"
+      ],
+      "properties": {
+        "window": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reserved_output": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "safety_margin": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "available": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "cacheInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prefix_sha",
+        "prefix_tokens",
+        "expected_hit_tokens",
+        "actual_hit_tokens"
+      ],
+      "properties": {
+        "prefix_sha": {
+          "$ref": "#/$defs/sha256"
+        },
+        "prefix_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expected_hit_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "actual_hit_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "tokenAccounting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "estimated_input",
+        "actual_input",
+        "output",
+        "drift"
+      ],
+      "properties": {
+        "estimated_input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "actual_input": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "output": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "drift": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

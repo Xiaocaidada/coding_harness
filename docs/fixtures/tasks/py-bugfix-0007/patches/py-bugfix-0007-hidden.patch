@@ -1,0 +1,24 @@
+diff --git a/tests/test_parser.py b/tests/test_parser.py
+--- a/tests/test_parser.py
++++ b/tests/test_parser.py
+@@ -1,5 +1,20 @@
+ from src.parser import Parser
+
+
+ def test_existing():
+     assert Parser().parse('"ok"').value == "ok"
++
++
++def test_nested_quotes():
++    node = Parser().parse("\"a 'b' c\"")
++    assert node.value == "a 'b' c"
++
++
++def test_nested_quotes_single_outer():
++    node = Parser().parse("'a \"b\" c'")
++    assert node.value == "a \"b\" c"
++
++
++def test_escaped_quote_still_works():
++    node = Parser().parse("\"a \\\"b\\\" c\"")
++    assert node.value == "a \"b\" c"

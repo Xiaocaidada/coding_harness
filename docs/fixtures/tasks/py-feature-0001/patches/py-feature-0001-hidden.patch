@@ -1,0 +1,23 @@
+diff --git a/tests/test_hidden_parse_all.py b/tests/test_hidden_parse_all.py
+new file mode 100644
+index 0000000..c912768
+--- /dev/null
++++ b/tests/test_hidden_parse_all.py
+@@ -0,0 +1,17 @@
++import pytest
++
++from src.parser import ParseError, Parser
++
++
++def test_parse_all_multiple():
++    nodes = Parser().parse_all('"a" "b"')
++    assert [node.value for node in nodes] == ["a", "b"]
++
++
++def test_parse_all_empty():
++    assert Parser().parse_all("   ") == []
++
++
++def test_parse_all_invalid():
++    with pytest.raises(ParseError):
++        Parser().parse_all('"a" nope')

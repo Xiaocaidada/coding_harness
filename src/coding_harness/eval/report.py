@@ -1,0 +1,148 @@
+"""Aggregate results into a fixed-format Markdown report."""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from pathlib import Path
+
+
+def _rate(numerator: int, denominator: int) -> str:
+    if denominator == 0:
+        return "n/a"
+    return f"{numerator / denominator:.1%}"
+
+
+def _markdown_table(headers: list[str], rows: list[list[str]]) -> list[str]:
+    lines = ["| " + " | ".join(headers) + " |"]
+    lines.append("|" + "|".join("---" for _ in headers) + "|")
+    for row in rows:
+        lines.append("| " + " | ".join(row) + " |")
+    return lines
+
+
+def write_report(results: list[dict], config: dict, path: Path) -> None:
+    total = len(results)
+    infra = sum(1 for result in results if result["outcome"] == "infra_error")
+    graded = total - infra
+    resolved = sum(1 for result in results if result["resolved"])
+
+    lines = [
+        f"# Eval report — {config['run_id']}",
+        "",
+        f"- agent: `{config['agent']}`",
+        f"- model: `{config['model']}`",
+        f"- harness commit: `{config['harness_commit']}`",
+        f"- task set version: `{config['task_set_version']}`",
+        f"- repeats: {config['repeats']}",
+        f"- started: {config['started_at']}",
+        "",
+        "## 1. Summary",
+        "",
+        f"- runs: {total}",
+        f"- graded runs (excluding infra_error): {graded}",
+        f"- resolved: {resolved}",
+        f"- resolved rate (graded): {_rate(resolved, graded)}",
+        f"- infra_error: {infra}",
+        "",
+    ]
+
+    if infra > 0.05 * max(total, 1):
+        lines += ["> WARNING: infra_error exceeds 5%; this run is invalid.", ""]
+
+    outcomes = Counter(result["outcome"] for result in results)
+    lines += ["## 2. Outcomes", ""]
+    lines += _markdown_table(
+        ["outcome", "count"],
+        [[outcome, str(count)] for outcome, count in sorted(outcomes.items())],
+    )
+    lines.append("")
+
+    by_category: dict[str, list[dict]] = defaultdict(list)
+    for result in results:
+        by_category[result.get("category", "unknown")].append(result)
+    rows = []
+    for category, items in sorted(by_category.items()):
+        category_infra = sum(1 for item in items if item["outcome"] == "infra_error")
+        category_graded = len(items) - category_infra
+        category_resolved = sum(1 for item in items if item["resolved"])
+        rows.append(
+            [
+                category,
+                str(len(items)),
+                str(category_resolved),
+                _rate(category_resolved, category_graded),
+            ]
+        )
+    lines += ["## 3. By category", ""]
+    lines += _markdown_table(["category", "runs", "resolved", "rate"], rows)
+    lines.append("")
+
+    lines += ["## 4. By task", ""]
+    task_rows = []
+    for result in results:
+        task_rows.append(
+            [
+                result["task_id"],
+                f"v{result['task_version']}",
+                str(result["repeat"]),
+                result["outcome"],
+                "yes" if result["resolved"] else "no",
+                f"{result['f2p']['passed']}/{result['f2p']['total']}",
+                f"{result['p2p']['passed']}/{result['p2p']['total']}",
+                str(result.get("steps", 0)),
+                str(result.get("tokens_in", 0)),
+                str(result.get("tokens_out", 0)),
+                result.get("detail", ""),
+            ]
+        )
+    lines += _markdown_table(
+        [
+            "task",
+            "version",
+            "repeat",
+            "outcome",
+            "resolved",
+            "f2p",
+            "p2p",
+            "steps",
+            "tokens_in",
+            "tokens_out",
+            "detail",
+        ],
+        task_rows,
+    )
+    lines.append("")
+
+    failures = [result for result in results if not result["resolved"]]
+    lines += ["## 5. Failures", ""]
+    if failures:
+        lines += _markdown_table(
+            ["task", "repeat", "outcome", "detail"],
+            [
+                [
+                    result["task_id"],
+                    str(result["repeat"]),
+                    result["outcome"],
+                    result.get("detail", ""),
+                ]
+                for result in failures
+            ],
+        )
+    else:
+        lines.append("None.")
+    lines.append("")
+
+    if config.get("agent") == "baseline":
+        notes = [
+            "- baseline runs use a real model; token counts come from provider usage.",
+            "- cost is 0.0 until a pricing table is configured.",
+            "- traces: traces/<task>/r<repeat>/events.jsonl.",
+        ]
+    else:
+        notes = [
+            "- deterministic fake agents; token/cost metrics are zero.",
+            "- synthetic traces are written for every fake-agent run.",
+        ]
+    lines += ["## 6. Notes", "", *notes, ""]
+
+    path.write_text("\n".join(lines), encoding="utf-8", newline="\n")

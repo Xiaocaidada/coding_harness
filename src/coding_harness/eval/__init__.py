@@ -1,0 +1,1 @@
+"""Evaluation instrument for coding-harness."""

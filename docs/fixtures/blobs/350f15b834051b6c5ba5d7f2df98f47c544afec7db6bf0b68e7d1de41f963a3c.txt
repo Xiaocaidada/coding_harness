@@ -1,0 +1,3 @@
+src/parser.py:41:    def _scan_string(self, quote: str) -> Token:
+src/parser.py:52:        if ch in ('"', "'"):
+src/parser.py:53:            return Token("STRING", "".join(value), start)

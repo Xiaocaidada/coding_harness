@@ -1,0 +1,3 @@
+def test_nested_quotes():
+    node = Parser().parse("\"a 'b' c\"")
+    assert node.value == "a 'b' c"

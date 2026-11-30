@@ -1,0 +1,35 @@
+diff --git a/src/lexer.py b/src/lexer.py
+index 74cb6d7..0ded77f 100644
+--- a/src/lexer.py
++++ b/src/lexer.py
+@@ -1,3 +1,4 @@
++\
+ class Token:
+     def __init__(self, kind, value, start):
+         self.kind = kind
+@@ -9,7 +10,21 @@ def tokenize(source: str) -> list[Token]:
+     if not source or source[0] not in ('"', "'"):
+         raise ValueError("expected string literal")
+     quote = source[0]
+-    end = source.find(quote, 1)
+-    if end == -1:
+-        raise ValueError("unterminated string")
+-    return [Token("STRING", source[1:end], 0)]
++    value = []
++    index = 1
++    while index < len(source):
++        ch = source[index]
++        if ch == "\\":
++            index += 1
++            if index >= len(source):
++                raise ValueError("unterminated escape")
++            value.append(source[index])
++            index += 1
++            continue
++        if ch == quote:
++            if index != len(source) - 1:
++                raise ValueError("unexpected trailing input")
++            return [Token("STRING", "".join(value), 0)]
++        value.append(ch)
++        index += 1
++    raise ValueError("unterminated string")

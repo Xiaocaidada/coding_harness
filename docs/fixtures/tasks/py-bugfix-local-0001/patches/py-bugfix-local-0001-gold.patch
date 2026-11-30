@@ -1,0 +1,12 @@
+diff --git a/src/parser.py b/src/parser.py
+index 0b76550..02fb6b1 100644
+--- a/src/parser.py
++++ b/src/parser.py
+@@ -17,6 +17,7 @@ class Parser:
+         self.pos = 0
+ 
+     def parse(self, source: str) -> Node:
++        source = source.strip()
+         self.source = source
+         self.pos = 0
+         if not source or source[0] not in ('"', "'"):

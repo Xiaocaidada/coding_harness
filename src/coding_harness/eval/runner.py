@@ -1,0 +1,327 @@
+"""M0 evaluation runner: solve in Docker, grade in a fresh workspace."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import subprocess
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from hashlib import sha256
+from pathlib import Path
+
+from coding_harness.runtime.model import ModelConfig
+
+from .fake_trace import write_fake_trace
+from .grading import GradeResult, grade_task
+from .loader import REPO_ROOT
+from .models import Outcome, Task
+from .patch import parse_patch_paths, validate_patch
+from .report import write_report
+from .sandbox import DockerSandbox
+from .workspace import (
+    capture_patch,
+    copy_repo,
+    fs_snapshot_sha,
+    remove_harness_dir,
+)
+
+
+@dataclass(frozen=True)
+class RunSummary:
+    run_id: str
+    output_dir: Path
+    results: list[dict]
+    config: dict
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _harness_commit() -> str:
+    completed = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    return completed.stdout.strip() if completed.returncode == 0 else "uncommitted"
+
+
+def _task_set_version(tasks: list[Task]) -> str:
+    keys = "\n".join(sorted(task.task_set_key for task in tasks))
+    return sha256(keys.encode("utf-8")).hexdigest()
+
+
+def _patch_stats(patch_text: str) -> dict[str, int]:
+    added = sum(
+        1
+        for line in patch_text.splitlines()
+        if line.startswith("+") and not line.startswith("+++")
+    )
+    removed = sum(
+        1
+        for line in patch_text.splitlines()
+        if line.startswith("-") and not line.startswith("---")
+    )
+    return {"files": len(parse_patch_paths(patch_text)), "added": added, "removed": removed}
+
+
+def _solve_command(
+    task: Task,
+    agent: str,
+    gold_patch: Path | None,
+) -> list[str]:
+    command = [
+        "python",
+        "/opt/agent/entry.py",
+        "--mode",
+        agent,
+        "--task-mode",
+        task.grading.mode,
+        "--workspace",
+        "/workspace/repo",
+    ]
+    if agent == "reference" and task.grading.mode == "tests":
+        if gold_patch is None or not gold_patch.is_file():
+            raise FileNotFoundError(f"gold patch missing for {task.id}")
+        command += ["--gold-patch", f"/opt/gold/{gold_patch.name}"]
+    if agent == "reference" and task.grading.mode == "answers":
+        command += ["--expected-answer", task.grading.expected_answers[0]]
+    if agent == "reference" and task.grading.mode == "mutation":
+        command += ["--reference-tests", "/opt/reference_tests"]
+    return command
+
+
+def _solve(
+    task: Task,
+    sandbox: DockerSandbox,
+    agent: str,
+    workspace: Path,
+) -> tuple[str, str, int]:
+    agent_dir = Path(__file__).resolve().parent / "agents"
+    extra_mounts: list[tuple[Path, str]] = [(agent_dir, "/opt/agent")]
+    gold_patch: Path | None = None
+
+    if agent == "reference" and task.grading.mode == "tests":
+        gold_patch = task.root / "patches" / f"{task.id}-gold.patch"
+        extra_mounts.append((gold_patch.parent, "/opt/gold"))
+    if agent == "reference" and task.grading.mode == "mutation":
+        reference_tests = task.root / "reference_tests"
+        if not reference_tests.is_dir():
+            raise FileNotFoundError(f"reference tests missing for {task.id}")
+        extra_mounts.append((reference_tests, "/opt/reference_tests"))
+
+    command = _solve_command(task, agent, gold_patch)
+    result = sandbox.run(
+        image=task.image,
+        workspace=workspace,
+        command=command,
+        network=False,
+        timeout=min(120, task.budget.wall_seconds),
+        extra_mounts=tuple(extra_mounts),
+    )
+    if result.timed_out or result.returncode != 0:
+        raise RuntimeError(
+            f"agent failed rc={result.returncode}: {result.stderr.strip()[:500]}"
+        )
+
+    answer_path = workspace / ".harness" / "answer.txt"
+    answer = answer_path.read_text(encoding="utf-8") if answer_path.is_file() else ""
+    remove_harness_dir(workspace)
+    return answer, capture_patch(workspace), result.duration_ms
+
+
+def run_eval(
+    tasks: list[Task],
+    *,
+    agent: str,
+    repeats: int,
+    output_root: Path,
+    sandbox: DockerSandbox | None = None,
+    baseline_config: ModelConfig | None = None,
+    max_steps: int | None = None,
+    context_window: int = 32_768,
+) -> RunSummary:
+    sandbox = sandbox or DockerSandbox()
+    if agent == "baseline" and baseline_config is None:
+        raise ValueError("baseline agent requires a model configuration")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    run_id = f"run_{stamp}_{secrets.token_hex(2)}"
+    output_dir = (output_root / run_id).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    config = {
+        "run_id": run_id,
+        "agent": agent,
+        "task_set_version": _task_set_version(tasks),
+        "task_ids": [task.id for task in tasks],
+        "model": baseline_config.model if baseline_config else f"fake:{agent}",
+        "harness_commit": _harness_commit(),
+        "repeats": repeats,
+        "seed": baseline_config.seed if baseline_config else 0,
+        "started_at": _utc_now(),
+    }
+    (output_dir / "config.json").write_text(
+        json.dumps(config, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    results: list[dict] = []
+    results_path = output_dir / "results.jsonl"
+    with results_path.open("w", encoding="utf-8", newline="\n") as handle:
+        for task in tasks:
+            for repeat in range(1, repeats + 1):
+                result = _run_one(
+                    task=task,
+                    repeat=repeat,
+                    agent=agent,
+                    sandbox=sandbox,
+                    output_dir=output_dir,
+                    run_id=run_id,
+                    baseline_config=baseline_config,
+                    max_steps=max_steps,
+                    context_window=context_window,
+                )
+                results.append(result)
+                handle.write(json.dumps(result, ensure_ascii=False) + "\n")
+                handle.flush()
+
+    write_report(
+        results=results,
+        config=config,
+        path=output_dir / "report.md",
+    )
+    return RunSummary(run_id=run_id, output_dir=output_dir, results=results, config=config)
+
+
+def _run_one(
+    *,
+    task: Task,
+    repeat: int,
+    agent: str,
+    sandbox: DockerSandbox,
+    output_dir: Path,
+    run_id: str,
+    baseline_config: ModelConfig | None,
+    max_steps: int | None,
+    context_window: int,
+) -> dict:
+    started = time.monotonic()
+    solve_ms = 0
+    patch_text = ""
+    answer = ""
+    grade = GradeResult(Outcome.INFRA_ERROR, False)
+    detail = ""
+    snapshot = ""
+    steps = 0
+    tool_calls = 0
+    tool_errors = 0
+    duplicate_calls = 0
+    tokens_in = 0
+    tokens_out = 0
+    cost_usd = 0.0
+    end_reason = ""
+    trace_rel: str | None = None
+    model_name = baseline_config.model if baseline_config else f"fake:{agent}"
+
+    try:
+        solve_workspace = copy_repo(
+            task, output_dir / "workspaces" / task.id / f"r{repeat}"
+        )
+        snapshot = fs_snapshot_sha(solve_workspace)
+        trace_dir = output_dir / "traces" / task.id / f"r{repeat}"
+
+        if agent == "baseline":
+            from coding_harness.runtime.loop import run_baseline
+
+            if baseline_config is None:
+                raise ValueError("baseline agent requires a model configuration")
+            baseline_result = run_baseline(
+                task,
+                solve_workspace,
+                trace_dir,
+                baseline_config,
+                sandbox,
+                max_steps=max_steps,
+                context_window=context_window,
+            )
+            answer = baseline_result.answer
+            solve_ms = baseline_result.duration_ms
+            steps = baseline_result.steps
+            tool_calls = baseline_result.tool_calls
+            tool_errors = baseline_result.tool_errors
+            duplicate_calls = baseline_result.duplicate_calls
+            tokens_in = baseline_result.tokens_in
+            tokens_out = baseline_result.tokens_out
+            cost_usd = baseline_result.cost_usd
+            end_reason = baseline_result.end_reason
+            trace_rel = baseline_result.trace_path.relative_to(output_dir).as_posix()
+            if baseline_result.end_reason == "error":
+                raise RuntimeError(baseline_result.answer or "baseline model error")
+            remove_harness_dir(solve_workspace)
+            patch_text = capture_patch(solve_workspace)
+        else:
+            answer, patch_text, solve_ms = _solve(task, sandbox, agent, solve_workspace)
+            trace_file = write_fake_trace(
+                task=task,
+                agent=agent,
+                workspace=solve_workspace,
+                patch_text=patch_text,
+                answer=answer,
+                trace_dir=trace_dir,
+                fs_snapshot=snapshot,
+                duration_ms=solve_ms,
+            )
+            trace_rel = trace_file.relative_to(output_dir).as_posix()
+            end_reason = "completed"
+
+        grade_workspace = output_dir / "grade" / task.id / f"r{repeat}"
+        grade_workspace.mkdir(parents=True, exist_ok=True)
+        grade = grade_task(task, sandbox, patch_text, answer, grade_workspace)
+        detail = grade.detail
+    except Exception as exc:  # noqa: BLE001 - every failure becomes a result row
+        grade = GradeResult(Outcome.INFRA_ERROR, False, detail=str(exc))
+        detail = str(exc)
+        end_reason = "infra_error"
+
+    check = validate_patch(
+        patch_text,
+        task.grading.allowed_paths,
+        task.grading.forbidden_paths,
+        allow_empty=True,
+    )
+    wall_ms = int((time.monotonic() - started) * 1000)
+    return {
+        "run_id": run_id,
+        "task_id": task.id,
+        "task_version": task.version,
+        "category": task.category,
+        "repeat": repeat,
+        "model": model_name,
+        "harness_commit": _harness_commit(),
+        "seed": baseline_config.seed if baseline_config else 0,
+        "outcome": grade.outcome.value,
+        "resolved": grade.resolved,
+        "f2p": {"passed": grade.f2p_passed, "total": grade.f2p_total},
+        "p2p": {"passed": grade.p2p_passed, "total": grade.p2p_total},
+        "steps": steps,
+        "tool_calls": tool_calls,
+        "tool_errors": tool_errors,
+        "duplicate_calls": duplicate_calls,
+        "invalid_tool_calls": 0,
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "cost_usd": cost_usd,
+        "wall_ms": wall_ms,
+        "solve_ms": solve_ms,
+        "patch": {"valid": check.ok, **_patch_stats(patch_text)},
+        "workspace_snapshot_sha": snapshot,
+        "failure_codes": [] if grade.resolved else [grade.outcome.value],
+        "agent_end_reason": end_reason,
+        "trace_path": trace_rel,
+        "detail": detail,
+    }

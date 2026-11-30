@@ -1,0 +1,23 @@
+diff --git a/src/formatting.py b/src/formatting.py
+index 8d7d298..cf41630 100644
+--- a/src/formatting.py
++++ b/src/formatting.py
+@@ -2,4 +2,4 @@ from .text import truncate
+ 
+ 
+ def preview(value: str, limit: int = 20) -> str:
+-    return truncate(value, limit - 1)
++    return truncate(value, limit)
+diff --git a/src/text.py b/src/text.py
+index 21be943..928bb96 100644
+--- a/src/text.py
++++ b/src/text.py
+@@ -1,5 +1,7 @@
+ def truncate(value: str, limit: int) -> str:
+-    return value[:limit]
++    if len(value) <= limit:
++        return value
++    return value[: max(0, limit - 3)] + "..."
+ 
+ 
+ def slugify(value: str) -> str:

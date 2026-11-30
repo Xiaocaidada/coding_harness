@@ -1,0 +1,11 @@
+diff --git a/tests/test_hidden_whitespace.py b/tests/test_hidden_whitespace.py
+new file mode 100644
+index 0000000..029b5d4
+--- /dev/null
++++ b/tests/test_hidden_whitespace.py
+@@ -0,0 +1,5 @@
++from src.parser import Parser
++
++
++def test_leading_and_trailing_whitespace():
++    assert Parser().parse('  "hi"  ').value == "hi"

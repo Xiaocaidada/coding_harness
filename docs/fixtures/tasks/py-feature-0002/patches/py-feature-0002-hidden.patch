@@ -1,0 +1,15 @@
+diff --git a/tests/test_hidden_wrap.py b/tests/test_hidden_wrap.py
+new file mode 100644
+index 0000000..e7ae487
+--- /dev/null
++++ b/tests/test_hidden_wrap.py
+@@ -0,0 +1,9 @@
++from src.text import wrap_text
++
++
++def test_wrap_text_splits():
++    assert wrap_text("one two three four", 9) == ["one two", "three", "four"]
++
++
++def test_wrap_text_short():
++    assert wrap_text("abc", 10) == ["abc"]

@@ -1,0 +1,12 @@
+diff --git a/src/parser.py b/src/parser.py
+--- a/src/parser.py
++++ b/src/parser.py
+@@ -35,7 +35,7 @@
+             if ch == "\\":
+                 self.pos += 1
+                 if self.pos >= len(self.source):
+                     raise ParseError("unterminated escape")
+-                value.append(self.source[self.pos])
++                value.append(ch)
+                 self.pos += 1
+                 continue
