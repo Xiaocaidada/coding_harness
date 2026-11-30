@@ -2,7 +2,7 @@
 
 以评测为起点的 coding agent harness：先建立可复现的测量仪器，再迭代运行时。
 
-当前阶段：M0、M1、M3 已完成；M2 A/B 未达退出标准；M4 进行中（M4.0 服务内核完成）。M3 能力结论限于 6 题 DeepSeek probe。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 记录见 [docs/plans/m3.md](docs/plans/m3.md)，M4 计划见 [docs/plans/m4.md](docs/plans/m4.md)。
+当前阶段：M0、M1、M3 已完成；M2 A/B 未达退出标准；M4 进行中（M4.0–M4.1 完成）。M3 能力结论限于 6 题 DeepSeek probe。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 记录见 [docs/plans/m3.md](docs/plans/m3.md)，M4 计划见 [docs/plans/m4.md](docs/plans/m4.md)。
 
 ## 目录
 
@@ -13,6 +13,7 @@ docker/        评测镜像
 src/           runtime 与 eval
 tests/         单元与契约测试
 runs/          本地运行产物（gitignored）
+state/         会话注册、租约与 daemon 状态（gitignored）
 ```
 
 ## 快速开始

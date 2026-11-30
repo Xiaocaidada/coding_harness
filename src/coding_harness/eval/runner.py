@@ -375,22 +375,25 @@ def _run_one(
             if baseline_config is None:
                 raise ValueError("baseline agent requires a model configuration")
             service = HarnessService()
-            baseline_result = service.run_sync(
-                SessionSpec(
-                    task=task,
-                    workspace=solve_workspace,
-                    trace_dir=trace_dir,
-                    model_config=baseline_config,
-                    sandbox=sandbox,
-                    run_id=run_id,
-                    max_steps=max_steps,
-                    context_window=context_window,
-                    resume=resume,
-                    harness_commit=_harness_commit(),
-                    approval_mode=approval_mode,
-                    approval_handler=approval_handler,
+            try:
+                baseline_result = service.run_sync(
+                    SessionSpec(
+                        task=task,
+                        workspace=solve_workspace,
+                        trace_dir=trace_dir,
+                        model_config=baseline_config,
+                        sandbox=sandbox,
+                        run_id=run_id,
+                        max_steps=max_steps,
+                        context_window=context_window,
+                        resume=resume,
+                        harness_commit=_harness_commit(),
+                        approval_mode=approval_mode,
+                        approval_handler=approval_handler,
+                    )
                 )
-            )
+            finally:
+                service.close()
             answer = baseline_result.answer
             solve_ms = baseline_result.duration_ms
             steps = baseline_result.steps

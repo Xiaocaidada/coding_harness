@@ -1,13 +1,21 @@
+import json
 import threading
 import time
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
+
 from coding_harness.eval.loader import load_task
 from coding_harness.runtime import loop as loop_module
 from coding_harness.runtime.model import ModelConfig, ModelResult
 from coding_harness.runtime.tools import ToolResult
-from coding_harness.service import HarnessService, SessionSpec, SessionStatus
+from coding_harness.service import (
+    HarnessService,
+    SessionSpec,
+    SessionStatus,
+    WorkspaceLeasedError,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK = load_task(ROOT / "tasks" / "py-bugfix-0007")
@@ -304,3 +312,146 @@ def test_resume_keeps_session_id(tmp_path: Path, monkeypatch) -> None:
     assert second.end_reason == "completed"
     assert second.answer == "done"
     assert len(FakeTools.calls) == 1
+
+
+def test_state_root_writes_layout_meta_and_stats(
+    tmp_path: Path, monkeypatch
+) -> None:
+    spec = _spec(tmp_path, monkeypatch, [_model_result('{"final": "done"}')])
+    state_root = tmp_path / "state"
+    service = HarnessService(state_root=state_root)
+
+    result = service.run_sync(spec)
+
+    session_dir = state_root / "sessions" / result.session_id
+    assert (session_dir / "meta.json").is_file()
+    assert (session_dir / "traces" / "events.jsonl").is_file()
+    stats = json.loads(
+        (session_dir / "stats.json").read_text(encoding="utf-8")
+    )
+    assert stats["status"] == "completed"
+    assert stats["steps"] == 1
+    entry = service.registry.get(result.session_id)
+    assert entry is not None
+    assert entry.status == "completed"
+    assert entry.meta["task_id"] == TASK.id
+    service.close()
+
+
+def test_workspace_lease_rejects_second_active_session(
+    tmp_path: Path, monkeypatch
+) -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingClient:
+        def chat(
+            self, messages: list[dict], tools: list[dict] | None = None
+        ) -> ModelResult:
+            started.set()
+            release.wait(5)
+            return _model_result('{"final": "done"}')
+
+    spec = _spec(tmp_path, monkeypatch, [])
+    monkeypatch.setattr(loop_module, "ChatClient", lambda config: BlockingClient())
+    service = HarnessService(state_root=tmp_path / "state")
+    info = service.create_session(spec)
+    handle = service.start(info.session_id)
+    assert started.wait(5)
+
+    with pytest.raises(WorkspaceLeasedError):
+        service.create_session(
+            replace(
+                spec,
+                trace_dir=tmp_path / "trace_duplicate",
+                session_id=None,
+            )
+        )
+
+    assert service.cancel(info.session_id) is True
+    release.set()
+    final = handle.wait(5)
+    assert final.status is SessionStatus.CANCELLED
+    service.close()
+
+
+def test_shutdown_interrupts_running_session(
+    tmp_path: Path, monkeypatch
+) -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingClient:
+        def chat(
+            self, messages: list[dict], tools: list[dict] | None = None
+        ) -> ModelResult:
+            started.set()
+            release.wait(5)
+            return _model_result('{"final": "late"}')
+
+    spec = _spec(tmp_path, monkeypatch, [])
+    monkeypatch.setattr(loop_module, "ChatClient", lambda config: BlockingClient())
+    service = HarnessService(state_root=tmp_path / "state")
+    info = service.create_session(spec)
+    handle = service.start(info.session_id)
+    assert started.wait(5)
+
+    service.shutdown(timeout=0.05)
+
+    assert service.get(info.session_id).status is SessionStatus.INTERRUPTED
+    release.set()
+    final = handle.wait(5)
+    assert final.status is SessionStatus.INTERRUPTED
+    service.close()
+
+
+def test_recover_and_resume_after_restart(tmp_path: Path, monkeypatch) -> None:
+    started = threading.Event()
+    release = threading.Event()
+    blocked_once = threading.Event()
+    responses = [
+        _model_result('{"final": "first"}'),
+        _model_result('{"final": "resumed"}'),
+    ]
+
+    class BlockingOnceClient:
+        def chat(
+            self, messages: list[dict], tools: list[dict] | None = None
+        ) -> ModelResult:
+            if not blocked_once.is_set():
+                blocked_once.set()
+                started.set()
+                release.wait(5)
+            return responses.pop(0)
+
+    spec = _spec(tmp_path, monkeypatch, responses, max_steps=3)
+    monkeypatch.setattr(
+        loop_module, "ChatClient", lambda config: BlockingOnceClient()
+    )
+    state_root = tmp_path / "state"
+    first = HarnessService(state_root=state_root)
+    info = first.create_session(spec)
+    handle = first.start(info.session_id)
+    assert started.wait(5)
+    assert first.interrupt(info.session_id) is True
+    release.set()
+    interrupted = handle.wait(5)
+    assert interrupted.status is SessionStatus.INTERRUPTED
+    first.close()
+
+    def loader(entry, meta):
+        return replace(
+            spec,
+            workspace=Path(meta["workspace"]),
+            trace_dir=Path(entry.trace_dir),
+            resume=True,
+            session_id=entry.session_id,
+        )
+
+    second = HarnessService(state_root=state_root, spec_loader=loader)
+    assert second.recover() == []
+    resumed = second.resume(info.session_id).wait(5)
+
+    assert resumed.status is SessionStatus.COMPLETED
+    assert resumed.session_id == info.session_id
+    second.close()

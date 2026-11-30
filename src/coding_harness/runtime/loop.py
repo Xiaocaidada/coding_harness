@@ -84,6 +84,7 @@ def run_baseline(
     approval_handler: Callable[[PolicyDecision, str, str, dict], bool] | None = None,
     session_id_hint: str | None = None,
     cancel_event: threading.Event | None = None,
+    stop_reason: str | Callable[[], str] = "cancelled",
 ) -> BaselineResult:
     started = time.monotonic()
     store = CheckpointStore(trace_dir / "session.db")
@@ -176,6 +177,14 @@ def run_baseline(
     def stop_requested() -> bool:
         return cancel_event is not None and cancel_event.is_set()
 
+    def requested_stop_reason() -> str:
+        return stop_reason() if callable(stop_reason) else stop_reason
+
+    def stop_answer() -> str:
+        if requested_stop_reason() == "interrupted":
+            return "interrupted by shutdown"
+        return "cancelled by user"
+
     def save_checkpoint(status: str, at_step: int) -> None:
         snapshot = SessionState(
             session_id=session_id,
@@ -264,8 +273,8 @@ def run_baseline(
         for step in range(start_step, step_limit + 1):
             steps = step
             if stop_requested():
-                end_reason = "cancelled"
-                answer = "cancelled by user"
+                end_reason = requested_stop_reason()
+                answer = stop_answer()
                 recorder.state_transition("thinking", "done", turn=1, step=step)
                 break
             if time.monotonic() >= wall_deadline:
@@ -380,8 +389,8 @@ def run_baseline(
                 pricing_version = cost_version
 
             if stop_requested():
-                end_reason = "cancelled"
-                answer = "cancelled by user"
+                end_reason = requested_stop_reason()
+                answer = stop_answer()
                 recorder.state_transition("thinking", "done", turn=1, step=step)
                 break
 
@@ -450,7 +459,7 @@ def run_baseline(
             for call_id, tool_name, args in calls:
                 if stop_requested():
                     end_reason = "cancelled"
-                    answer = "cancelled by user"
+                    answer = stop_answer()
                     break
                 signature = NoProgressGuard.signature(tool_name, args)
                 cached = store.get_tool_result(
@@ -665,8 +674,8 @@ def run_baseline(
                     }
                 )
             if stop_requested():
-                end_reason = "cancelled"
-                answer = "cancelled by user"
+                end_reason = requested_stop_reason()
+                answer = stop_answer()
                 recorder.state_transition("acting", "done", turn=1, step=step)
                 break
             recorder.budget_updated(
@@ -686,21 +695,22 @@ def run_baseline(
             save_checkpoint("running", step)
     finally:
         if end_reason != "completed" and stop_requested():
-            end_reason = "cancelled"
-            answer = "cancelled by user"
+            end_reason = requested_stop_reason()
+            answer = stop_answer()
         if end_reason == "completed":
             final_status = "completed"
         elif end_reason == "budget_exhausted":
             final_status = "budget_exhausted"
-        elif end_reason == "cancelled":
-            final_status = "cancelled"
+        elif end_reason in {"cancelled", "interrupted"}:
+            final_status = end_reason
         else:
             final_status = "failed"
         save_checkpoint(final_status, steps)
         store.set_status(session_id, final_status)
         wall_ms = int((time.monotonic() - started) * 1000)
+        turn_outcome = "cancelled" if end_reason == "interrupted" else end_reason
         recorder.turn_ended(
-            end_reason,
+            turn_outcome,
             answer or None,
             turn=1,
             step=steps,
@@ -708,6 +718,8 @@ def run_baseline(
         session_reason = (
             "user_cancelled"
             if end_reason == "cancelled"
+            else "crash_recovered"
+            if end_reason == "interrupted"
             else end_reason
             if end_reason in {"completed", "budget_exhausted", "error"}
             else "completed"
