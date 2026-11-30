@@ -47,9 +47,10 @@ class PlanValidationError(ValueError):
 class PlannerConfig:
     token_budget: int = 8_000
     wall_budget_ms: int = 120_000
-    max_output_tokens: int = 1_024
+    max_output_tokens: int = 4_096
     retrieval_top_k: int = 8
     max_retries: int = 1
+    no_think: bool = True
 
 
 @dataclass(frozen=True)
@@ -148,6 +149,7 @@ def run_planner(
         max_output_tokens=min(
             model_config.max_output_tokens, config.max_output_tokens
         ),
+        no_think=config.no_think,
     )
 
     if trace is not None:

@@ -231,6 +231,33 @@ def test_run_planner_wall_budget_falls_back_before_call(
     assert "wall budget" in result.error
 
 
+def test_planner_forces_no_think_and_uses_output_cap(
+    tmp_path: Path, monkeypatch
+) -> None:
+    captured: dict = {}
+
+    class CapturingChatClient:
+        def __init__(self, config) -> None:
+            captured["config"] = config
+
+        def chat(self, messages: list[dict], tools: list[dict] | None = None) -> ModelResult:
+            return _result(json.dumps(VALID_PLAN))
+
+    monkeypatch.setattr(
+        "coding_harness.runtime.planner.ChatClient", CapturingChatClient
+    )
+    result = run_planner(
+        TASK,
+        _workspace(tmp_path),
+        _config(max_output_tokens=4096, no_think=False),
+        config=PlannerConfig(max_output_tokens=4096, no_think=True),
+    )
+
+    assert result.valid is True
+    assert captured["config"].no_think is True
+    assert captured["config"].max_output_tokens == 4096
+
+
 def test_run_planner_client_error_falls_back(tmp_path: Path) -> None:
     result = run_planner(
         TASK,
