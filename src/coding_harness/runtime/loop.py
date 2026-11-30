@@ -85,6 +85,7 @@ def run_baseline(
     session_id_hint: str | None = None,
     cancel_event: threading.Event | None = None,
     stop_reason: str | Callable[[], str] = "cancelled",
+    event_sink: Callable[[dict], None] | None = None,
 ) -> BaselineResult:
     started = time.monotonic()
     store = CheckpointStore(trace_dir / "session.db")
@@ -131,7 +132,9 @@ def run_baseline(
         base_wall_ms = 0
         start_step = 1
 
-    recorder = TraceRecorder(trace_dir, session_id, append=resumed)
+    recorder = TraceRecorder(
+        trace_dir, session_id, append=resumed, on_event=event_sink
+    )
     if previous_container:
         sandbox.stop_session(previous_container)
     container_id = sandbox.start_session(image=task.image, workspace=workspace)

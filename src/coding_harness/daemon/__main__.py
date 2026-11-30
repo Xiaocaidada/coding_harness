@@ -119,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     service = HarnessService(
         config.state_dir,
         spec_loader=make_spec_loader(config),
+        log_events=True,
     )
     recovered = service.recover()
     if recovered:

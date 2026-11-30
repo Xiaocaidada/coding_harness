@@ -23,6 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from coding_harness.eval.loader import load_task
 from coding_harness.eval.workspace import copy_repo, init_git, safe_rmtree
+from coding_harness.observability.metrics import render_prometheus
 from coding_harness.service import (
     HarnessService,
     SessionInfo,
@@ -401,20 +402,13 @@ def create_app(service: HarnessService, config: DaemonConfig) -> FastAPI:
 
     @app.get("/metrics", dependencies=[Depends(require_token)])
     def metrics():
-        counts = Counter(
-            info.status.value for info in service.list_sessions()
-        )
-        lines = [
-            "# HELP harness_sessions_total Sessions by status.",
-            "# TYPE harness_sessions_total gauge",
-        ]
-        for status in sorted(counts):
-            lines.append(
-                f'harness_sessions_total{{status="{status}"}} '
-                f"{counts[status]}"
-            )
+        sessions = service.list_sessions()
+        status_counts = Counter(info.status.value for info in sessions)
         return PlainTextResponse(
-            "\n".join(lines) + "\n",
+            render_prometheus(
+                service.all_session_metrics(),
+                status_counts,
+            ),
             media_type="text/plain; version=0.0.4",
         )
 

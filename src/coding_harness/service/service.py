@@ -13,6 +13,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
+from coding_harness.observability.logging import emit_trace_event
+from coding_harness.observability.metrics import SessionMetrics, aggregate_events
 from coding_harness.runtime.loop import BaselineResult, run_baseline
 from coding_harness.runtime.policy import PolicyDecision
 from coding_harness.runtime.state import CheckpointStore
@@ -141,6 +143,7 @@ class HarnessService:
         *,
         spec_loader: Callable[[RegistryEntry, dict], SessionSpec] | None = None,
         registry: SessionRegistry | None = None,
+        log_events: bool = False,
     ) -> None:
         self.state_root = state_root.resolve() if state_root is not None else None
         if registry is not None:
@@ -150,6 +153,7 @@ class HarnessService:
         else:
             self.registry = SessionRegistry(None)
         self._spec_loader = spec_loader
+        self._log_events = log_events
         self._lock = threading.RLock()
         self._sessions: dict[str, _SessionRecord] = {}
 
@@ -405,13 +409,33 @@ class HarnessService:
             events.append(event)
         return events
 
+    def session_metrics(self, session_id: str) -> dict:
+        info = self.get(session_id)
+        return aggregate_events(
+            self.events(session_id),
+            session_id=session_id,
+            status=info.status.value,
+        ).as_dict()
+
+    def all_session_metrics(self) -> list[SessionMetrics]:
+        return [
+            aggregate_events(
+                self.events(info.session_id),
+                session_id=info.session_id,
+                status=info.status.value,
+            )
+            for info in self.list_sessions()
+        ]
+
     def stats(self, session_id: str) -> dict:
         with self._lock:
             record = self._sessions.get(session_id)
             info = record.info if record is not None else None
             result = record.result if record is not None else None
         if info is not None and result is not None:
-            return self._stats_payload(info, result)
+            payload = self._stats_payload(info, result)
+            payload["metrics"] = self.session_metrics(session_id)
+            return payload
         entry = self.registry.get(session_id)
         if entry is None:
             raise KeyError(f"unknown session: {session_id}")
@@ -559,6 +583,7 @@ class HarnessService:
             session_id_hint=record.info.session_id,
             cancel_event=record.cancel_event,
             stop_reason=lambda: record.stop_reason,
+            event_sink=emit_trace_event if self._log_events else None,
         )
 
     def _wrap_external_handler(
@@ -624,9 +649,13 @@ class HarnessService:
                 clear_last_error=True,
             )
             if record.layout is not None:
+                payload = self._stats_payload(record.info, result)
+                payload["metrics"] = self.session_metrics(
+                    record.info.session_id
+                )
                 write_json_atomic(
                     record.layout.stats_path,
-                    self._stats_payload(record.info, result),
+                    payload,
                 )
             record.done_event.set()
 
@@ -650,16 +679,17 @@ class HarnessService:
                 last_error=message,
             )
             if record.layout is not None:
-                write_json_atomic(
-                    record.layout.stats_path,
-                    {
-                        "session_id": record.info.session_id,
-                        "task_id": record.info.task_id,
-                        "status": SessionStatus.FAILED.value,
-                        "end_reason": "error",
-                        "error": message,
-                    },
+                payload = {
+                    "session_id": record.info.session_id,
+                    "task_id": record.info.task_id,
+                    "status": SessionStatus.FAILED.value,
+                    "end_reason": "error",
+                    "error": message,
+                }
+                payload["metrics"] = self.session_metrics(
+                    record.info.session_id
                 )
+                write_json_atomic(record.layout.stats_path, payload)
             record.done_event.set()
 
     def _set_status_if_active(

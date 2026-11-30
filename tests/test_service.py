@@ -314,6 +314,24 @@ def test_resume_keeps_session_id(tmp_path: Path, monkeypatch) -> None:
     assert len(FakeTools.calls) == 1
 
 
+def test_log_events_emits_structured_trace_lines(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    spec = _spec(
+        tmp_path, monkeypatch, [_model_result('{"final": "done"}')]
+    )
+    service = HarnessService(log_events=True)
+
+    service.run_sync(spec)
+
+    error = capsys.readouterr().err
+    assert '"event": "session.started"' in error
+    assert '"event": "model.response"' in error
+    assert '"event": "session.ended"' in error
+    assert "content_text" not in error
+    service.close()
+
+
 def test_state_root_writes_layout_meta_and_stats(
     tmp_path: Path, monkeypatch
 ) -> None:

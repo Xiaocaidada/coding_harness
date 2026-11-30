@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -21,12 +22,18 @@ def _canonical(value: object) -> str:
 
 class TraceRecorder:
     def __init__(
-        self, directory: Path, session_id: str, *, append: bool = False
+        self,
+        directory: Path,
+        session_id: str,
+        *,
+        append: bool = False,
+        on_event: Callable[[dict], None] | None = None,
     ) -> None:
         self.directory = directory
         self.directory.mkdir(parents=True, exist_ok=True)
         (self.directory / "blobs").mkdir(exist_ok=True)
         self.session_id = session_id
+        self._on_event = on_event
         self.seq = 0
         self.clock_ms = 0
         self._start = time.monotonic()
@@ -113,6 +120,11 @@ class TraceRecorder:
         }
         self._handle.write(json.dumps(event, ensure_ascii=False) + "\n")
         self._handle.flush()
+        if self._on_event is not None:
+            try:
+                self._on_event(event)
+            except Exception:  # noqa: BLE001 - logging must not break the run
+                pass
 
     def session_started(
         self,

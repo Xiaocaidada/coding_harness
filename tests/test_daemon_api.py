@@ -1,3 +1,4 @@
+import json
 import time
 from pathlib import Path
 
@@ -274,6 +275,62 @@ def test_repo_session_rejects_traversal(tmp_path: Path, monkeypatch) -> None:
         )
         assert response.status_code == 400
         assert response.json()["error"]["code"] == "invalid_request"
+
+
+def test_stats_and_metrics_include_trace_aggregates(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _, _, app = _build(
+        tmp_path,
+        monkeypatch,
+        [
+            _model_result(
+                '{"tool": "read_file", "args": {"path": "a.txt"}}'
+            ),
+            _model_result('{"final": "done"}'),
+        ],
+    )
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/sessions",
+            json={"task_id": "py-bugfix-0007", "max_steps": 2},
+            headers=AUTH,
+        )
+        session_id = response.json()["session_id"]
+        client.post(f"/v1/sessions/{session_id}/start", headers=AUTH)
+        _wait_status(client, session_id, {"completed"})
+
+        stats = client.get(
+            f"/v1/sessions/{session_id}/stats", headers=AUTH
+        ).json()
+        metrics = stats["metrics"]
+        assert metrics["steps"] == 2
+        assert metrics["tool_calls"] == 1
+        assert metrics["tool_calls_by_name"]["read_file"] == 1
+        assert metrics["tool_calls_by_tool_risk"]["read_file"]["read"] == 1
+        assert metrics["model_responses"] == 2
+        assert metrics["tokens_in"] == 20
+
+        persisted = json.loads(
+            (
+                tmp_path
+                / "state"
+                / "sessions"
+                / session_id
+                / "stats.json"
+            ).read_text(encoding="utf-8")
+        )
+        assert persisted["metrics"]["tool_calls"] == 1
+
+        text = client.get("/metrics", headers=AUTH).text
+        assert (
+            'harness_tool_calls_total{risk="read",tool="read_file"} 1'
+            in text
+        )
+        assert 'harness_model_calls_total{result="ok"} 2' in text
+        assert 'harness_tokens_total{direction="in"} 20' in text
+        assert 'harness_sessions_total{status="completed"} 1' in text
 
 
 def test_repo_session_copies_managed_workspace(
