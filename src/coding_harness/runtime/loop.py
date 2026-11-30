@@ -26,8 +26,10 @@ from .model import ChatClient, ModelConfig
 from .policy import Decision, PolicyDecision, PolicyEngine
 from .pricing import estimate_cost
 from .prompts import TOOL_SPECS
+from .retrieval import RepoIndex
 from .state import CheckpointStore, SessionState
-from .tools import TOOL_SCHEMAS, BaselineTools, ToolResult, build_repo_map
+from .tokenizer import tokenizer_for
+from .tools import TOOL_SCHEMAS, BaselineTools, ToolResult
 from .trace import TraceRecorder
 
 
@@ -55,6 +57,7 @@ class BaselineResult:
     retrieved_files: int = 0
     retrieval_hits: int = 0
     compactions: int = 0
+    tokenizer_id: str = ""
 
 
 def _canonical(value: object) -> str:
@@ -156,6 +159,7 @@ def run_baseline(
 ) -> BaselineResult:
     started = time.monotonic()
     store = CheckpointStore(trace_dir / "session.db")
+    repo_index = RepoIndex(workspace)
     loaded = store.load_latest() if resume else None
     resumed = loaded is not None
     if resumed:
@@ -174,7 +178,7 @@ def run_baseline(
         pricing_version = state.pricing_version
         guard = NoProgressGuard.from_dict(state.guard_state)
         applied_patches = set(state.applied_patches) | store.applied_patches(session_id)
-        repo_map = state.repo_map or build_repo_map(workspace)
+        repo_map = repo_index.repo_map()
         previous_container = state.container_id
         base_wall_ms = state.wall_ms
         start_step = state.step + 1
@@ -193,7 +197,7 @@ def run_baseline(
         pricing_version = "unpriced"
         guard = NoProgressGuard()
         applied_patches = set()
-        repo_map = build_repo_map(workspace)
+        repo_map = repo_index.repo_map()
         previous_container = None
         base_wall_ms = 0
         start_step = 1
@@ -204,6 +208,7 @@ def run_baseline(
     container_id = sandbox.start_session(image=task.image, workspace=workspace)
     tools = BaselineTools(workspace, sandbox, container_id)
     client = ChatClient(model_config)
+    tokenizer = tokenizer_for(model_config.model, model_config.provider)
     policy = PolicyEngine(
         allowed_paths=task.grading.allowed_paths,
         forbidden_paths=task.grading.forbidden_paths,
@@ -338,6 +343,11 @@ def run_baseline(
                 "Respond with exactly one JSON object."
                 + guard.directive_suffix()
             )
+            retrieval_query = task.issue + "\n" + "\n".join(
+                str(entry.get("content", ""))[-1_000:]
+                for entry in tool_results[-3:]
+            )
+            retrieved_items = repo_index.search(retrieval_query, top_k=12)
             envelope, messages = build_envelope(
                 session_id=session_id,
                 turn=1,
@@ -349,6 +359,9 @@ def run_baseline(
                 directive=directive,
                 parent=parent,
                 window=context_window,
+                tokenizer=tokenizer,
+                retrieved=retrieved_items,
+                compaction=True,
             )
             estimated_input_total += envelope["accounting"]["estimated_input"]
             expected_hit_tokens_total += envelope["cache"]["expected_hit_tokens"]
@@ -412,6 +425,10 @@ def run_baseline(
             tokens_in += model_result.usage["input_tokens"]
             tokens_out += model_result.usage["output_tokens"]
             actual_input_total += model_result.usage["input_tokens"]
+            tokenizer.observe(
+                envelope["accounting"]["estimated_input"],
+                model_result.usage["input_tokens"],
+            )
             cached_tokens_total += model_result.usage["cached_tokens"]
             cached_tokens_reported = (
                 cached_tokens_reported or model_result.cached_tokens_reported
@@ -708,6 +725,7 @@ def run_baseline(
                     applied_patches.add(patch_sha)
                     store.record_patch(session_id=session_id, patch_sha=patch_sha)
                     guard.note_patch()
+                    repo_index.refresh()
                     recorder.fs_patch_applied(
                         patch_text, _patch_files(patch_text), turn=1, step=step
                     )
@@ -807,4 +825,5 @@ def run_baseline(
         retrieved_files=len(retrieved_files_set),
         retrieval_hits=len(retrieved_files_set & read_paths),
         compactions=compactions,
+        tokenizer_id=tokenizer.tokenizer_id,
     )

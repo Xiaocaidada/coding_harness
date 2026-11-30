@@ -353,6 +353,7 @@ def _run_one(
     retrieved_files = 0
     retrieval_hits = 0
     compactions = 0
+    tokenizer_id = "n/a"
     end_reason = ""
     trace_rel: str | None = None
     model_name = baseline_config.model if baseline_config else f"fake:{agent}"
@@ -403,6 +404,7 @@ def _run_one(
             retrieved_files = baseline_result.retrieved_files
             retrieval_hits = baseline_result.retrieval_hits
             compactions = baseline_result.compactions
+            tokenizer_id = baseline_result.tokenizer_id
             end_reason = baseline_result.end_reason
             trace_rel = baseline_result.trace_path.relative_to(output_dir).as_posix()
             if baseline_result.end_reason == "error":
@@ -491,6 +493,7 @@ def _run_one(
             retrieval_hits, retrieved_files
         ),
         "compactions": compactions,
+        "tokenizer_id": tokenizer_id,
         "wall_ms": wall_ms,
         "solve_ms": solve_ms,
         "patch": {"valid": check.ok, **_patch_stats(patch_text)},

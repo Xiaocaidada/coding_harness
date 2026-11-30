@@ -4,8 +4,17 @@ from __future__ import annotations
 
 import json
 import math
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from hashlib import sha256
+
+from .compaction import (
+    HISTORY_KEEP_LAST,
+    TOOL_KEEP_LAST,
+    summarize_history,
+    summarize_tool_results,
+)
+from .tokenizer import Tokenizer
 
 from .prompts import (
     IDENTITY,
@@ -54,9 +63,17 @@ SECTION_META = {
 }
 
 
+_ACTIVE_TOKENIZER: ContextVar[Tokenizer | None] = ContextVar(
+    "envelope_tokenizer", default=None
+)
+
+
 def count_tokens(text: str) -> int:
     if not text:
         return 0
+    tokenizer = _ACTIVE_TOKENIZER.get()
+    if tokenizer is not None:
+        return tokenizer.count_tokens(text)
     return max(1, math.ceil(len(text) / 4))
 
 
@@ -212,7 +229,15 @@ def render_messages(envelope: dict) -> list[dict]:
     ]
 
 
-def build_envelope(
+def build_envelope(*, tokenizer: Tokenizer | None = None, **kwargs) -> tuple[dict, list[dict]]:
+    token = _ACTIVE_TOKENIZER.set(tokenizer)
+    try:
+        return _build_envelope(**kwargs)
+    finally:
+        _ACTIVE_TOKENIZER.reset(token)
+
+
+def _build_envelope(
     *,
     session_id: str,
     turn: int,
@@ -226,22 +251,50 @@ def build_envelope(
     window: int = 32_768,
     reserved_output: int = 4_096,
     scope: str = "agent:main",
+    retrieved: list[dict] | None = None,
+    compaction: bool = False,
 ) -> tuple[dict, list[dict]]:
     safety_margin = max(256, window // 20)
     available = window - reserved_output - safety_margin
 
     repo_text, repo_trunc = _truncate(repo_map, 6_000, "budget")
+    history_keep = HISTORY_KEEP_LAST if compaction else 10
+    tool_keep = TOOL_KEEP_LAST if compaction else 6
     history_entries = [
         (
             entry.get("role", "assistant"),
             entry.get("content", ""),
         )
-        for entry in history[-10:]
+        for entry in history[-history_keep:]
     ]
-    tool_entries = list(tool_results[-6:])
+    tool_entries = list(tool_results[-tool_keep:])
+    history_summary = (
+        summarize_history(history, issue, keep_last=history_keep)
+        if compaction
+        else None
+    )
+    tool_summary = (
+        summarize_tool_results(tool_results, keep_last=tool_keep)
+        if compaction
+        else None
+    )
+    warnings: list[str] = []
+    if history_summary:
+        warnings.append("compaction:history")
+    if tool_summary:
+        warnings.append("compaction:tool_results")
 
     while True:
         history_items = []
+        if history_summary:
+            history_items.append(
+                make_item(
+                    "h:summary",
+                    "derived",
+                    "compaction://history",
+                    history_summary,
+                )
+            )
         for index, (role, content) in enumerate(history_entries):
             shown, truncated = _truncate(content, 1_500, "budget")
             history_items.append(
@@ -255,6 +308,15 @@ def build_envelope(
             )
 
         tool_items = []
+        if tool_summary:
+            tool_items.append(
+                make_item(
+                    "t:summary",
+                    "derived",
+                    "compaction://tool_results",
+                    tool_summary,
+                )
+            )
         for index, entry in enumerate(tool_entries):
             shown, truncated = _truncate(entry.get("content", ""), 1_500, "budget")
             tool_items.append(
@@ -267,6 +329,17 @@ def build_envelope(
                     {"tool": entry.get("tool"), "ok": entry.get("ok", True)},
                 )
             )
+
+        retrieved_items = [
+            make_item(
+                str(item["id"]),
+                str(item.get("trust", "untrusted")),
+                str(item["source"]),
+                str(item["content"]),
+                meta=item.get("meta"),
+            )
+            for item in (retrieved or [])
+        ]
 
         sections = [
             make_section(
@@ -320,7 +393,7 @@ def build_envelope(
                 "task",
                 [make_item("user:task", "user", "user://turn1/task", issue)],
             ),
-            make_section("retrieved", []),
+            make_section("retrieved", retrieved_items),
             make_section("memory", []),
             make_section("plan", []),
             make_section("history", history_items),
@@ -369,15 +442,19 @@ def build_envelope(
         "renderer_version": RENDERER_VERSION,
         "builder": {
             "builder_version": BUILDER_VERSION,
-            "tokenizer_id": TOKENIZER_ID,
+            "tokenizer_id": (
+                _ACTIVE_TOKENIZER.get().tokenizer_id
+                if _ACTIVE_TOKENIZER.get() is not None
+                else TOKENIZER_ID
+            ),
             "features": {
                 "repo_map": True,
-                "retrieval": False,
+                "retrieval": bool(retrieved_items),
                 "plan_section": False,
-                "compaction": False,
-                "history_summary": False,
+                "compaction": compaction,
+                "history_summary": compaction,
             },
-            "retrieval_top_k": 0,
+            "retrieval_top_k": len(retrieved_items),
             "history_keep_turns": 10,
             "tool_result_keep": 6,
         },
@@ -400,7 +477,7 @@ def build_envelope(
             "output": None,
             "drift": None,
         },
-        "warnings": [],
+        "warnings": warnings,
     }
     envelope["envelope_id"] = envelope_id(envelope)
     return envelope, render_messages(envelope)
