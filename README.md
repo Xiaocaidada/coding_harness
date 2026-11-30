@@ -2,7 +2,7 @@
 
 以评测为起点的 coding agent harness：先建立可复现的测量仪器，再迭代运行时。
 
-当前阶段：M0、M1 已完成；M2 A/B 未达退出标准；M3 进行中（M3.0–M3.2 完成）。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 计划见 [docs/plans/m3.md](docs/plans/m3.md)。
+当前阶段：M0、M1 已完成；M2 A/B 未达退出标准；M3 进行中（M3.0–M3.2 完成；M3.2 为 6 题 probe 收尾）。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 计划见 [docs/plans/m3.md](docs/plans/m3.md)。
 
 ## 目录
 
