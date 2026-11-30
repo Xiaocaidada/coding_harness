@@ -253,6 +253,7 @@ def _build_envelope(
     scope: str = "agent:main",
     retrieved: list[dict] | None = None,
     compaction: bool = False,
+    tool_specs: str | None = None,
 ) -> tuple[dict, list[dict]]:
     safety_margin = max(256, window // 20)
     available = window - reserved_output - safety_margin
@@ -352,7 +353,12 @@ def _build_envelope(
             ),
             make_section(
                 "tool_specs",
-                [make_item("sys:tools", "system", "prompt://tools/v1", TOOL_SPECS)],
+                [make_item(
+                    "sys:tools",
+                    "system",
+                    "prompt://tools/v1",
+                    tool_specs or TOOL_SPECS,
+                )],
             ),
             make_section(
                 "output_contract",

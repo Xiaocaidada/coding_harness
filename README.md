@@ -2,7 +2,7 @@
 
 以评测为起点的 coding agent harness：先建立可复现的测量仪器，再迭代运行时。
 
-当前阶段：M0、M1、M3 已完成；M2 A/B 未达退出标准；M4 进行中（M4.0–M4.3 完成）。M3 能力结论限于 6 题 DeepSeek probe。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 记录见 [docs/plans/m3.md](docs/plans/m3.md)，M4 计划见 [docs/plans/m4.md](docs/plans/m4.md)。
+当前阶段：M0、M1、M3 已完成；M2 A/B 未达退出标准；M4 进行中（M4.0–M4.4 完成）。M3 能力结论限于 6 题 DeepSeek probe。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 记录见 [docs/plans/m3.md](docs/plans/m3.md)，M4 计划见 [docs/plans/m4.md](docs/plans/m4.md)。
 
 ## 目录
 
@@ -47,6 +47,10 @@ python -m coding_harness.eval run --resume runs/<run_id> --api-key-env ALIYUN_AP
 
 # 工具策略：默认 full_auto；交互询问用 ask；严格拒绝用 deny
 python -m coding_harness.eval run --agent baseline --approval-mode ask
+
+# 工具插件（可选；插件是宿主可信代码，模型不能安装）
+export HARNESS_TOOL_PLUGINS=demo_tools              # entry point allowlist
+export HARNESS_TOOL_PLUGIN_PATH=/path/to/plugin.py  # 显式路径兜底
 
 # 本地 daemon（FastAPI + SSE，默认只绑 127.0.0.1）
 export HARNESS_API_TOKEN=change-me

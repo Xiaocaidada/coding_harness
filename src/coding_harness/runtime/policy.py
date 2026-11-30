@@ -80,12 +80,14 @@ class PolicyEngine:
         allowed_paths: tuple[str, ...],
         forbidden_paths: tuple[str, ...],
         mode: str = "full_auto",
+        tool_risks: dict[str, str] | None = None,
     ) -> None:
         if mode not in {"full_auto", "ask", "deny"}:
             raise ValueError(f"unknown approval mode: {mode}")
         self.allowed_paths = allowed_paths
         self.forbidden_paths = forbidden_paths
         self.mode = mode
+        self.tool_risks = tool_risks or {}
 
     def decide(self, tool_name: str, args: dict) -> PolicyDecision:
         decision = self._decide(tool_name, args)
@@ -115,6 +117,35 @@ class PolicyEngine:
             return self._patch_decision(args)
         if tool_name == "run_shell":
             return self._shell_decision(args)
+        risk = self.tool_risks.get(tool_name)
+        if risk == "read":
+            return PolicyDecision(
+                Decision.ALLOW,
+                "read",
+                "plugin_read_tool",
+                "registered read-only plugin tool",
+            )
+        if risk == "write_workspace":
+            return PolicyDecision(
+                Decision.ASK,
+                "write_workspace",
+                "plugin_write_tool",
+                "registered plugin tool may modify the workspace",
+            )
+        if risk == "exec":
+            return PolicyDecision(
+                Decision.ASK,
+                "exec",
+                "plugin_exec_tool",
+                "registered plugin tool may execute commands",
+            )
+        if risk == "destructive":
+            return PolicyDecision(
+                Decision.DENY,
+                "destructive",
+                "plugin_destructive_tool",
+                "registered plugin tool is destructive",
+            )
         return PolicyDecision(
             Decision.DENY, "exec", "unknown_tool", f"unknown tool: {tool_name}"
         )

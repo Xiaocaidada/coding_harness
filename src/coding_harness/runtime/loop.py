@@ -141,10 +141,18 @@ def run_baseline(
     tools = BaselineTools(workspace, sandbox, container_id)
     client = ChatClient(model_config)
     tokenizer = tokenizer_for(model_config.model, model_config.provider)
+    tool_risks = tools.risk_map() if hasattr(tools, "risk_map") else None
     policy = PolicyEngine(
         allowed_paths=task.grading.allowed_paths,
         forbidden_paths=task.grading.forbidden_paths,
         mode=approval_mode,
+        tool_risks=tool_risks,
+    )
+    tool_text = (
+        tools.prompt_text() if hasattr(tools, "prompt_text") else TOOL_SPECS
+    )
+    native_tools = (
+        tools.schemas() if hasattr(tools, "schemas") else TOOL_SCHEMAS
     )
     branch, commit = _git_info(workspace)
 
@@ -174,7 +182,7 @@ def run_baseline(
         "temperature": model_config.temperature,
         "max_tokens": model_config.max_output_tokens,
         "seed": model_config.seed,
-        "tools_sha": _sha(TOOL_SPECS),
+        "tools_sha": _sha(tool_text),
     }
 
     def stop_requested() -> bool:
@@ -310,6 +318,7 @@ def run_baseline(
                 tokenizer=tokenizer,
                 retrieved=retrieved_items,
                 compaction=True,
+                tool_specs=tool_text,
             )
             estimated_input_total += envelope["accounting"]["estimated_input"]
             expected_hit_tokens_total += envelope["cache"]["expected_hit_tokens"]
@@ -337,7 +346,7 @@ def run_baseline(
 
             try:
                 model_result = client.chat(
-                    messages, tools=TOOL_SCHEMAS if native else None
+                    messages, tools=native_tools if native else None
                 )
             except Exception as exc:  # noqa: BLE001
                 end_reason = "error"
