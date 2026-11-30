@@ -370,23 +370,26 @@ def _run_one(
         trace_dir = output_dir / "traces" / task.id / f"r{repeat}"
 
         if agent == "baseline":
-            from coding_harness.runtime.loop import run_baseline
+            from coding_harness.service import HarnessService, SessionSpec
 
             if baseline_config is None:
                 raise ValueError("baseline agent requires a model configuration")
-            baseline_result = run_baseline(
-                task,
-                solve_workspace,
-                trace_dir,
-                baseline_config,
-                sandbox,
-                run_id=run_id,
-                max_steps=max_steps,
-                context_window=context_window,
-                resume=resume,
-                harness_commit=_harness_commit(),
-                approval_mode=approval_mode,
-                approval_handler=approval_handler,
+            service = HarnessService()
+            baseline_result = service.run_sync(
+                SessionSpec(
+                    task=task,
+                    workspace=solve_workspace,
+                    trace_dir=trace_dir,
+                    model_config=baseline_config,
+                    sandbox=sandbox,
+                    run_id=run_id,
+                    max_steps=max_steps,
+                    context_window=context_window,
+                    resume=resume,
+                    harness_commit=_harness_commit(),
+                    approval_mode=approval_mode,
+                    approval_handler=approval_handler,
+                )
             )
             answer = baseline_result.answer
             solve_ms = baseline_result.duration_ms

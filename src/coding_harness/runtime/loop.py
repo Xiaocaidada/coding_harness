@@ -5,14 +5,12 @@ from __future__ import annotations
 import json
 import os
 import platform
-import re
 import secrets
-import subprocess
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from hashlib import sha256
 from pathlib import Path
 
 from coding_harness import __version__
@@ -20,6 +18,15 @@ from coding_harness.eval.models import Task
 from coding_harness.eval.sandbox import DockerSandbox
 from coding_harness.eval.workspace import fs_snapshot_sha
 
+from .actions import (
+    _canonical,
+    _git_info,
+    _patch_files,
+    _sha,
+    parse_action,
+    parse_model_output,
+    unwrap_args,
+)
 from .envelope import build_envelope
 from .guard import NoProgressGuard
 from .model import ChatClient, ModelConfig
@@ -58,88 +65,7 @@ class BaselineResult:
     retrieval_hits: int = 0
     compactions: int = 0
     tokenizer_id: str = ""
-
-
-def _canonical(value: object) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
-def _sha(text: str) -> str:
-    return sha256(text.encode("utf-8")).hexdigest()
-
-
-def parse_action(text: str) -> dict | None:
-    stripped = text.strip()
-    candidates = [stripped]
-    for match in re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", stripped, re.S):
-        candidates.append(match)
-    depth = 0
-    start: int | None = None
-    for index, char in enumerate(stripped):
-        if char == "{":
-            if depth == 0:
-                start = index
-            depth += 1
-        elif char == "}" and depth:
-            depth -= 1
-            if depth == 0 and start is not None:
-                candidates.append(stripped[start : index + 1])
-                start = None
-    for candidate in reversed(candidates):
-        try:
-            parsed = json.loads(candidate)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(parsed, dict) and ("tool" in parsed or "final" in parsed):
-            return parsed
-    return None
-
-
-def unwrap_args(args: object) -> dict:
-    if not isinstance(args, dict):
-        return {}
-    if len(args) == 1:
-        key, value = next(iter(args.items()))
-        if key in {"args", "arguments"} and isinstance(value, dict):
-            return value
-    return args
-
-
-def _git_info(workspace: Path) -> tuple[str, str]:
-    branch = subprocess.run(
-        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-        cwd=workspace,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=workspace,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    return (
-        branch.stdout.strip() if branch.returncode == 0 else "unknown",
-        commit.stdout.strip() if commit.returncode == 0 else "unknown",
-    )
-
-
-def _patch_files(patch_text: str) -> list[dict]:
-    stats: dict[str, dict] = {}
-    current: str | None = None
-    for line in patch_text.splitlines():
-        if line.startswith("+++ b/"):
-            current = line[6:].strip()
-            stats[current] = {"path": current, "added": 0, "removed": 0}
-        elif current is not None and line.startswith("+") and not line.startswith("+++"):
-            stats[current]["added"] += 1
-        elif current is not None and line.startswith("-") and not line.startswith("---"):
-            stats[current]["removed"] += 1
-    return list(stats.values())
+    session_id: str = ""
 
 
 def run_baseline(
@@ -156,6 +82,8 @@ def run_baseline(
     harness_commit: str = "uncommitted",
     approval_mode: str = "full_auto",
     approval_handler: Callable[[PolicyDecision, str, str, dict], bool] | None = None,
+    session_id_hint: str | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> BaselineResult:
     started = time.monotonic()
     store = CheckpointStore(trace_dir / "session.db")
@@ -183,7 +111,7 @@ def run_baseline(
         base_wall_ms = state.wall_ms
         start_step = state.step + 1
     else:
-        session_id = (
+        session_id = session_id_hint or (
             "s_"
             + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_")
             + secrets.token_hex(2)
@@ -244,6 +172,9 @@ def run_baseline(
         "seed": model_config.seed,
         "tools_sha": _sha(TOOL_SPECS),
     }
+
+    def stop_requested() -> bool:
+        return cancel_event is not None and cancel_event.is_set()
 
     def save_checkpoint(status: str, at_step: int) -> None:
         snapshot = SessionState(
@@ -332,6 +263,11 @@ def run_baseline(
     try:
         for step in range(start_step, step_limit + 1):
             steps = step
+            if stop_requested():
+                end_reason = "cancelled"
+                answer = "cancelled by user"
+                recorder.state_transition("thinking", "done", turn=1, step=step)
+                break
             if time.monotonic() >= wall_deadline:
                 end_reason = "budget_exhausted"
                 answer = "wall clock budget exhausted"
@@ -443,6 +379,12 @@ def run_baseline(
             if cost_version != "unpriced":
                 pricing_version = cost_version
 
+            if stop_requested():
+                end_reason = "cancelled"
+                answer = "cancelled by user"
+                recorder.state_transition("thinking", "done", turn=1, step=step)
+                break
+
             if tokens_in + tokens_out > task.budget.max_tokens:
                 end_reason = "budget_exhausted"
                 answer = "token budget exhausted"
@@ -454,76 +396,43 @@ def run_baseline(
                 recorder.state_transition("thinking", "done", turn=1, step=step)
                 break
 
-            calls: list[tuple[str, str, dict]] = []
-            final_text: str | None = None
-            if native:
-                if model_result.tool_calls:
-                    calls = [
-                        (
-                            call["call_id"],
-                            call["name"],
-                            unwrap_args(call["args"]),
-                        )
-                        for call in model_result.tool_calls
-                    ]
-                elif parse_action(model_result.content) is not None:
-                    action = parse_action(model_result.content)
-                    assert action is not None
-                    if "final" in action:
-                        final_text = str(action["final"])
-                    else:
-                        calls = [
-                            (
-                                f"call_{step}",
-                                str(action.get("tool", "")),
-                                unwrap_args(action.get("args") or {}),
-                            )
-                        ]
-                elif model_result.content.strip():
-                    final_text = model_result.content.strip()
-                else:
-                    history.append({"role": "assistant", "content": "(empty response)"})
-                    tool_results.append(
-                        {
-                            "call_id": f"parse_{step}",
-                            "tool": "parse",
-                            "content": "Empty response. Call a tool or return a final answer.",
-                            "ok": False,
-                        }
-                    )
-                    recorder.state_transition("thinking", "observing", turn=1, step=step)
-                    recorder.state_transition("observing", "thinking", turn=1, step=step)
-                    continue
-            else:
-                action = parse_action(model_result.content)
-                if action is None:
-                    history.append(
-                        {"role": "assistant", "content": model_result.content[:1_500]}
-                    )
-                    tool_results.append(
-                        {
-                            "call_id": f"parse_{step}",
-                            "tool": "parse",
-                            "content": (
-                                "Invalid response. Return exactly one JSON object with "
-                                "'tool' or 'final'. No prose, no markdown fences."
-                            ),
-                            "ok": False,
-                        }
-                    )
-                    recorder.state_transition("thinking", "observing", turn=1, step=step)
-                    recorder.state_transition("observing", "thinking", turn=1, step=step)
-                    continue
-                if "final" in action:
-                    final_text = str(action["final"])
-                else:
-                    calls = [
-                        (
-                            f"call_{step}",
-                            str(action.get("tool", "")),
-                            unwrap_args(action.get("args") or {}),
-                        )
-                    ]
+            parsed = parse_model_output(
+                model_result.content, native, model_result.tool_calls, step
+            )
+            if parsed.empty:
+                history.append({"role": "assistant", "content": "(empty response)"})
+                tool_results.append(
+                    {
+                        "call_id": f"parse_{step}",
+                        "tool": "parse",
+                        "content": "Empty response. Call a tool or return a final answer.",
+                        "ok": False,
+                    }
+                )
+                recorder.state_transition("thinking", "observing", turn=1, step=step)
+                recorder.state_transition("observing", "thinking", turn=1, step=step)
+                continue
+            if parsed.invalid:
+                history.append(
+                    {"role": "assistant", "content": model_result.content[:1_500]}
+                )
+                tool_results.append(
+                    {
+                        "call_id": f"parse_{step}",
+                        "tool": "parse",
+                        "content": (
+                            "Invalid response. Return exactly one JSON object with "
+                            "'tool' or 'final'. No prose, no markdown fences."
+                        ),
+                        "ok": False,
+                    }
+                )
+                recorder.state_transition("thinking", "observing", turn=1, step=step)
+                recorder.state_transition("observing", "thinking", turn=1, step=step)
+                continue
+
+            calls = list(parsed.calls)
+            final_text = parsed.final_text
 
             if final_text is not None:
                 answer = final_text
@@ -539,6 +448,10 @@ def run_baseline(
 
             recorder.state_transition("thinking", "acting", turn=1, step=step)
             for call_id, tool_name, args in calls:
+                if stop_requested():
+                    end_reason = "cancelled"
+                    answer = "cancelled by user"
+                    break
                 signature = NoProgressGuard.signature(tool_name, args)
                 cached = store.get_tool_result(
                     session_id=session_id, call_id=call_id, step=step
@@ -751,6 +664,11 @@ def run_baseline(
                         "ok": tool_result.ok,
                     }
                 )
+            if stop_requested():
+                end_reason = "cancelled"
+                answer = "cancelled by user"
+                recorder.state_transition("acting", "done", turn=1, step=step)
+                break
             recorder.budget_updated(
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
@@ -767,22 +685,35 @@ def run_baseline(
             parent = envelope
             save_checkpoint("running", step)
     finally:
-        final_status = (
-            "completed"
-            if end_reason == "completed"
-            else ("budget_exhausted" if end_reason == "budget_exhausted" else "failed")
-        )
+        if end_reason != "completed" and stop_requested():
+            end_reason = "cancelled"
+            answer = "cancelled by user"
+        if end_reason == "completed":
+            final_status = "completed"
+        elif end_reason == "budget_exhausted":
+            final_status = "budget_exhausted"
+        elif end_reason == "cancelled":
+            final_status = "cancelled"
+        else:
+            final_status = "failed"
         save_checkpoint(final_status, steps)
         store.set_status(session_id, final_status)
         wall_ms = int((time.monotonic() - started) * 1000)
         recorder.turn_ended(
-            end_reason if end_reason != "completed" else "completed",
+            end_reason,
             answer or None,
             turn=1,
             step=steps,
         )
+        session_reason = (
+            "user_cancelled"
+            if end_reason == "cancelled"
+            else end_reason
+            if end_reason in {"completed", "budget_exhausted", "error"}
+            else "completed"
+        )
         recorder.session_ended(
-            end_reason if end_reason in {"completed", "budget_exhausted", "error"} else "completed",
+            session_reason,
             {
                 "turns": 1,
                 "steps": steps,
@@ -826,4 +757,5 @@ def run_baseline(
         retrieval_hits=len(retrieved_files_set & read_paths),
         compactions=compactions,
         tokenizer_id=tokenizer.tokenizer_id,
+        session_id=session_id,
     )
