@@ -95,7 +95,7 @@ Trace 是**只追加的可执行历史**：日志给人看，trace 要能让运�
 
 ## 4. 事件类型
 
-共 24 类。v1 不再新增；新类型走 1.x 增量（读取端忽略未知类型，写入端不得静默跳过）。
+共 27 类。v1 不再新增；新类型走 1.x 增量（读取端忽略未知类型，写入端不得静默跳过）。
 
 ### 4.1 生命周期
 
@@ -153,6 +153,14 @@ Trace 是**只追加的可执行历史**：日志给人看，trace 要能让运�
 | `error` | 非模型/工具的框架错误 | component、code、message、fatal、stack_sha |
 | `annotation.added` | 事后标注 | target_seq、code、note、source |
 
+### 4.6 子 Agent
+
+| type | 何时写 | 关键 data |
+|---|---|---|
+| `subagent.started` | planner 开始前 | role、model、budget_tokens、budget_wall_ms |
+| `plan.created` | 计划通过 schema 校验后 | plan_id、plan_sha、plan_blob、valid |
+| `subagent.ended` | planner 结束或回退 | role、status、tokens_in/out、cost_usd、wall_ms、output_blob、fallback |
+
 `annotations`（信封字段）用于**写入时**已知的标签；`annotation.added` 用于**事后**追加，二者不合并、不互改。
 
 ---
@@ -167,6 +175,7 @@ Trace 是**只追加的可执行历史**：日志给人看，trace 要能让运�
 - `tool.completed.stdout_blob`：完整输出；envelope 里放的是截断视图。`truncated=true` 表示 envelope 侧发生了截断。
 - `policy.decision` 必须在工具执行前写入；`decision=ask` 时还必须先有 `approval.resolved` 才能执行。
 - `context.assembled.envelope_blob`：完整 envelope JSON；`section_summary` 只是便于查询的摘要。
+- `plan.created.plan_sha`：规范化计划 JSON 的 SHA；`plan_blob` 保存计划原文，回放时用 SHA 校验。
 
 ---
 

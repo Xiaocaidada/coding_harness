@@ -45,6 +45,33 @@ def parse_action(text: str) -> dict | None:
     return None
 
 
+def extract_json_object(text: str) -> dict | None:
+    stripped = text.strip()
+    candidates = [stripped]
+    for match in re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", stripped, re.S):
+        candidates.append(match)
+    depth = 0
+    start: int | None = None
+    for index, char in enumerate(stripped):
+        if char == "{":
+            if depth == 0:
+                start = index
+            depth += 1
+        elif char == "}" and depth:
+            depth -= 1
+            if depth == 0 and start is not None:
+                candidates.append(stripped[start : index + 1])
+                start = None
+    for candidate in reversed(candidates):
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    return None
+
+
 def unwrap_args(args: object) -> dict:
     if not isinstance(args, dict):
         return {}

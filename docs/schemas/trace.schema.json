@@ -66,7 +66,10 @@
         "checkpoint.loaded",
         "fs.patch.applied",
         "error",
-        "annotation.added"
+        "annotation.added",
+        "subagent.started",
+        "subagent.ended",
+        "plan.created"
       ]
     },
     "span_id": {
@@ -553,6 +556,63 @@
         "properties": {
           "data": {
             "$ref": "#/$defs/annotationAddedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "subagent.started"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/subagentStartedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "subagent.ended"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/subagentEndedData"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "plan.created"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/planCreatedData"
           }
         }
       }
@@ -1792,6 +1852,117 @@
             "heuristic",
             "system"
           ]
+        }
+      }
+    },
+    "subagentStartedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "model",
+        "budget_tokens",
+        "budget_wall_ms"
+      ],
+      "properties": {
+        "role": {
+          "enum": [
+            "planner"
+          ]
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "budget_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "budget_wall_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "subagentEndedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "status",
+        "tokens_in",
+        "tokens_out",
+        "cost_usd",
+        "wall_ms",
+        "output_blob",
+        "fallback"
+      ],
+      "properties": {
+        "role": {
+          "enum": [
+            "planner"
+          ]
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "fallback",
+            "error"
+          ]
+        },
+        "tokens_in": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens_out": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost_usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "wall_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_blob": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/blobRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fallback": {
+          "type": "boolean"
+        }
+      }
+    },
+    "planCreatedData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan_id",
+        "plan_sha",
+        "plan_blob",
+        "valid"
+      ],
+      "properties": {
+        "plan_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "plan_sha": {
+          "$ref": "#/$defs/sha256"
+        },
+        "plan_blob": {
+          "$ref": "#/$defs/blobRef"
+        },
+        "valid": {
+          "type": "boolean"
         }
       }
     }

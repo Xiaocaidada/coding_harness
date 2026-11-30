@@ -195,6 +195,92 @@ class TraceRecorder:
             actor_id="runtime",
         )
 
+    def subagent_started(
+        self,
+        role: str,
+        *,
+        model: str,
+        budget_tokens: int,
+        budget_wall_ms: int,
+        turn: int = 1,
+        step: int = 0,
+    ) -> None:
+        self.add(
+            "subagent.started",
+            {
+                "role": role,
+                "model": model,
+                "budget_tokens": max(0, budget_tokens),
+                "budget_wall_ms": max(0, budget_wall_ms),
+            },
+            span_id=f"sp_subagent_{role}",
+            parent_span_id="sp_session",
+            turn=turn,
+            step=step,
+            actor_kind="agent",
+            actor_id=role,
+        )
+
+    def subagent_ended(
+        self,
+        role: str,
+        *,
+        status: str,
+        tokens_in: int,
+        tokens_out: int,
+        cost_usd: float,
+        wall_ms: int,
+        output_blob: str | None,
+        fallback: bool,
+        turn: int = 1,
+        step: int = 0,
+    ) -> None:
+        self.add(
+            "subagent.ended",
+            {
+                "role": role,
+                "status": status,
+                "tokens_in": max(0, tokens_in),
+                "tokens_out": max(0, tokens_out),
+                "cost_usd": max(0.0, float(cost_usd)),
+                "wall_ms": max(0, wall_ms),
+                "output_blob": output_blob,
+                "fallback": bool(fallback),
+            },
+            span_id=f"sp_subagent_{role}",
+            parent_span_id="sp_session",
+            turn=turn,
+            step=step,
+            actor_kind="agent",
+            actor_id=role,
+        )
+
+    def plan_created(
+        self,
+        plan_id: str,
+        *,
+        plan_sha: str,
+        plan_blob: str,
+        valid: bool,
+        turn: int = 1,
+        step: int = 0,
+    ) -> None:
+        self.add(
+            "plan.created",
+            {
+                "plan_id": plan_id,
+                "plan_sha": plan_sha,
+                "plan_blob": plan_blob,
+                "valid": bool(valid),
+            },
+            span_id="sp_subagent_planner",
+            parent_span_id="sp_session",
+            turn=turn,
+            step=step,
+            actor_kind="agent",
+            actor_id="planner",
+        )
+
     def approval_requested(
         self,
         approval_id: str,
