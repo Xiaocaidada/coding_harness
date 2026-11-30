@@ -9,7 +9,7 @@ Eval-first coding agent harness. The project starts from the measurement instrum
 - **Golden fixtures** — envelopes, a 28-event trace, and 12 runnable tasks
 - **Eval skeleton** — task loader, Docker sandbox, three grading modes, deterministic fake agents, `config.json` / `results.jsonl` / `report.md`
 - **Baseline runtime** — context envelope builder, text and native tool protocols, long-lived Docker tool session, trace recording
-- **Baseline evidence** — `evals/reports/2026-11-27-baseline/report.md` (GLM 3/12, local qwen 1/12)
+- **Baseline evidence** — `evals/reports/2026-11-27-baseline/report.md` (DeepSeek 10/12, GLM 3/12, local qwen 1/12)
 
 The design set is complete for M0. The runtime (Agent Loop, tools, real model calls) is M1.
 
@@ -74,6 +74,19 @@ python -m coding_harness.eval run \
   --max-output-tokens 1536 --max-steps 15 --context-window 32768
 ```
 
+DeepSeek V4.1 Flash (run after the no-progress guard):
+
+```bash
+python -m coding_harness.eval run \
+  --tasks docs/fixtures/tasks --agent baseline --out evals/runs \
+  --base-url https://api-inference.modelscope.cn/v1 \
+  --model deepseek-ai/DeepSeek-V4.1-Flash-1017 \
+  --api-key-env MODELSCOPE_API_KEY \
+  --provider modelscope --tool-mode native \
+  --max-output-tokens 2048 --max-steps 18 --context-window 65536 \
+  --thinking --request-interval 0.5
+```
+
 Outputs land in `evals/runs/<run_id>/`:
 
 ```
@@ -116,8 +129,9 @@ tests/                loader, patch, envelope, trace, and parser tests
 ## Status and next
 
 - M0 instrument validated both directions: fake `noop` 0/12, fake `reference` 12/12.
-- Trace recording is wired for fake agents and baseline runs. Every run writes `traces/<task>/r<repeat>/events.jsonl`; 2 746 baseline events validate against `docs/trace.schema.json`.
-- 12-task baseline, one repeat: **GLM-4.7-Flash 3/12 (25%)**, local qwen3-8b 1/12. GLM had two 429 rate-limit incidents; those tasks were retried separately. Evidence: `evals/reports/2026-11-27-baseline/report.md`.
+- Trace recording is wired for fake agents and baseline runs. Every run writes `traces/<task>/r<repeat>/events.jsonl`; 4 198 baseline events validate against `docs/trace.schema.json`.
+- 12-task baseline, one repeat: **DeepSeek V4.1 Flash 10/12 (83.3%)**, GLM-4.7-Flash 3/12, local qwen3-8b 1/12. GLM had two 429 rate-limit incidents; those tasks were retried separately. DeepSeek was run after the no-progress guard, the other two before it. Evidence: `evals/reports/2026-11-27-baseline/report.md`.
+- No-progress guard: exact duplicate calls are blocked after two attempts, and a passing full test suite after a patch forces a finish directive. It cut DeepSeek's `py-bugfix-0007` run from 18 steps / 38 tools to 5 steps / 9 tools; it blocked 40 duplicate calls across the 12-task run.
 - Not done yet: pricing/cost table, patch application inside the grade container, registry-pinned image, repeats `k > 1`.
 - Next: M1 runtime hardening (approval modes, resume, compaction) behind the same eval instrument.
 

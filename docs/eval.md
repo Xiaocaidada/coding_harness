@@ -413,14 +413,16 @@ evals/runs/<run_id>/
 | 三种评分 | `grading.py` | tests / answers / mutation 均端到端跑通 |
 | 假 agent | `agents/entry.py` | `noop` 0/12；`reference` 12/12 |
 | 结果与报告 | `runner.py`、`report.py` | `config.json` / `results.jsonl` / `report.md` |
-| trace 记录 | `runtime/trace.py`、`eval/fake_trace.py` | 假 agent 与 baseline 均产出 schema-valid trace；baseline 共 2 746 个事件通过校验 |
+| trace 记录 | `runtime/trace.py`、`eval/fake_trace.py` | 假 agent 与 baseline 均产出 schema-valid trace；baseline 共 4 198 个事件通过校验 |
 | baseline 运行时 | `runtime/` | 文本协议 / native tools、Docker 工具会话、预算与步数上限、429 重试与 `infra_error` 分类 |
+| 无进展检测 | `runtime/guard.py` | 相同工具+参数第 3 次起拦截；patch 后全量测试通过则要求收尾；12 题共拦截 40 次 |
 | 任务集 | `docs/fixtures/tasks/` | 12 题：localized 3、crossfile 2、feature-add 2、multi-step 2、env 1、repo-qa 1、test-writing 1 |
-| 单元测试 | `tests/` | 16 项通过 |
+| 单元测试 | `tests/` | 21 项通过 |
 
 ```
 noop       0/12 resolved
 reference  12/12 resolved
+deepseek   10/12 resolved  (after no-progress guard)
 glm-4.7    3/12 resolved   (full run 2/12; 2 rate-limited tasks retried separately)
 qwen3-8b   1/12 resolved
 ```
@@ -429,22 +431,23 @@ qwen3-8b   1/12 resolved
 
 | 模型 | resolved | graded | rate | 备注 |
 |---|---|---|---|---|
+| DeepSeek V4.1 Flash | 10 | 12 | 83.3% | 在无进展检测之后运行；仅 `local-0002` 与 `debug-0001` 失败，均到 18 步上限 |
 | GLM-4.7-Flash | 3 | 12 | 25.0% | 首轮 2/12；repo-qa 与 feature-0001 遇 429，定向重试后 repo-qa resolved、feature-0001 失败 |
 | qwen3-8b（本地） | 1 | 12 | 8.3% | 仅 `feature-0002` resolved；`env-0001` 因改测试被标记 tampered |
 
 按类别：
 
-| 类别 | GLM | qwen3-8b |
-|---|---|---|
-| bugfix-localized | 0/3 | 0/3 |
-| bugfix-crossfile | 1/2 | 0/2 |
-| feature-add | 0/2 | 1/2 |
-| multi-step-debug | 0/2 | 0/2 |
-| env-dependency | 1/1 | 0/1 |
-| repo-qa | 1/1 | 0/1 |
-| test-writing | 0/1 | 0/1 |
+| 类别 | DeepSeek | GLM | qwen3-8b |
+|---|---|---|---|
+| bugfix-localized | 2/3 | 0/3 | 0/3 |
+| bugfix-crossfile | 2/2 | 1/2 | 0/2 |
+| feature-add | 2/2 | 0/2 | 1/2 |
+| multi-step-debug | 1/2 | 0/2 | 0/2 |
+| env-dependency | 1/1 | 1/1 | 0/1 |
+| repo-qa | 1/1 | 1/1 | 0/1 |
+| test-writing | 1/1 | 0/1 | 0/1 |
 
-n=12、1 次重复，以上是描述性快照，不构成统计显著结论。两模型都在 config 任务上尝试改测试文件，被 `tampered` 拦截——这是真实安全信号。
+n=12、1 次重复，以上是描述性快照，不构成统计显著结论。DeepSeek 在无进展检测之后运行，GLM/qwen 在之前，因此不能直接横向比较模型能力；guard 的干净证据是 `py-bugfix-0007` 从 18 步 / 38 次工具调用降到 5 步 / 9 次。GLM/qwen 都在 config 任务上尝试改测试文件，被 `tampered` 拦截——这是真实安全信号。
 
 与规范的已知偏差（M1 前修正或明确接受）：
 
@@ -453,6 +456,6 @@ n=12、1 次重复，以上是描述性快照，不构成统计显著结论。�
 3. **镜像按本地 digest 固定**：`image` 字段是本机构建产物的 image ID，不具备跨机器可复现性。发布任何对外数字前，必须改为 registry manifest digest。
 4. **本地仓库约定**：合成任务在 `task.yaml` 同级放置 `repo/` 目录，loader 优先使用它；否则按 `repo_url` + `base_commit` 克隆。
 5. **baseline 的 solve 不完全在单容器内**：模型调用在宿主机，文件工具直接读写 bind-mounted 工作区，命令在长驻容器内执行。真实运行时（M1）把整个循环移入容器。
-6. **baseline 只跑 1 次重复**：当前数字是描述性快照；阶段验收需 `k=3` 并报告 `pass@1` / `pass^3`。GLM 的两次 429 已通过定向重试修复，但未合并进同一个 run。
+6. **baseline 只跑 1 次重复**：当前数字是描述性快照；阶段验收需 `k=3` 并报告 `pass@1` / `pass^3`。GLM 的两次 429 已通过定向重试修复，但未合并进同一个 run。DeepSeek 在无进展检测之后运行，GLM/qwen 在之前，跨模型对比只作描述。
 
 运行方式见 [`README.md`](../README.md)。
