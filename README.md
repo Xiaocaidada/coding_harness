@@ -2,13 +2,13 @@
 
 以评测为起点的 coding agent harness：先建立可复现的测量仪器，再迭代运行时。
 
-当前阶段：M0、M1 已完成；M2 A/B 未达退出标准；M3 进行中（M3.0–M3.2 完成；M3.2 为 6 题 probe 收尾）。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 计划见 [docs/plans/m3.md](docs/plans/m3.md)。
+当前阶段：M0、M1、M3 已完成；M2 A/B 未达退出标准；M4 规划完成、未开工。M3 能力结论限于 6 题 DeepSeek probe。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 记录见 [docs/plans/m3.md](docs/plans/m3.md)，M4 计划见 [docs/plans/m4.md](docs/plans/m4.md)。
 
 ## 目录
 
 ```text
 docs/          规范、schema、阶段规划
-tasks/         12 道不可变评测任务
+tasks/         30 道不可变评测任务（20 dev + 10 holdout）
 docker/        评测镜像
 src/           runtime 与 eval
 tests/         单元与契约测试
@@ -38,6 +38,9 @@ python -m coding_harness.eval validate
 python -m coding_harness.eval run --agent noop --out runs
 python -m coding_harness.eval run --agent reference --out runs
 
+# holdout 只在阶段验收运行
+python -m coding_harness.eval run --agent reference --split holdout
+
 # 恢复被中断的 run（云端模型需同时传 --api-key-env）
 python -m coding_harness.eval run --resume runs/<run_id> --api-key-env ALIYUN_API_KEY
 
@@ -48,7 +51,7 @@ python -m coding_harness.eval run --agent baseline --approval-mode ask
 python -m pytest -q
 ```
 
-预期：`noop` 0/12，`reference` 12/12。
+预期：dev 上 `noop` 0/20、`reference` 20/20；holdout 仅在显式 `--split holdout` 时运行。
 
 ## 模型策略
 

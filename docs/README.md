@@ -8,6 +8,7 @@
 | [`plans/m1.md`](plans/m1.md) | M1 切片划分、验收标准、实施顺序 | 开始 M1 工作前 |
 | [`plans/m2.md`](plans/m2.md) | M2 上下文工程切片、指标定义、A/B 方案 | 开始 M2 工作前 |
 | [`plans/m3.md`](plans/m3.md) | M3 安全基线、30 题与 holdout、flaky 方案 | 开始 M3 工作前 |
+| [`plans/m4.md`](plans/m4.md) | M4 服务化、多会话、API/daemon、可观测性 | 开始 M4 工作前 |
 | [`security/threat-model.md`](security/threat-model.md) | 信任边界、威胁与控制、容器基线 | 改沙箱/工具/策略时 |
 | [`architecture.md`](architecture.md) | v0.1 四层边界与目标态参考 | 判断新功能属于哪一层 |
 | [`specs/eval.md`](specs/eval.md) | 任务模型、评分协议、统计口径、run 产物 | 改评测或任务时 |

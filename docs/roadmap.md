@@ -1,6 +1,6 @@
 # 阶段规划（Roadmap）
 
-> 状态：M0、M1 已完成；M2 A/B 未达退出标准；M3 规划完成。本文件是阶段范围与退出标准的唯一事实源；README 只做摘要。
+> 状态：M0、M1、M3 已完成；M2 A/B 未达退出标准、未打 tag；M4 规划完成、未开工。本文件是阶段范围与退出标准的唯一事实源；README 只做摘要。
 
 ## 规划原则
 
@@ -17,8 +17,8 @@
 | M0 | 测量基础 | 已完成 | 规范、schema、12 题、Docker 评分、trace、假 agent、baseline 运行时 |
 | M1 | 单机闭环 | 已完成 | 状态恢复、审批/策略、预算/成本、grade 容器 patch、`k=3` baseline |
 | M2 | 上下文工程 | A/B 完成，未达退出标准 | 真 tokenizer、检索、压缩、缓存命中度量 |
-| M3 | 可靠与安全 | 进行中（M3.0–M3.2 完成；M3.2 为 6 题 probe 收尾） | 安全基线、沙箱加固、20 dev + 10 holdout、flaky 隔离 |
-| M4 | 平台化 | 未开始 | 多会话、API/daemon、可观测性 |
+| M3 | 可靠与安全 | 已完成（能力结论限于 6 题 probe） | 安全基线、沙箱加固、20 dev + 10 holdout、flaky 隔离 |
+| M4 | 平台化 | 规划完成，未开工 | 多会话、API/daemon、可观测性 |
 | M5 | 差异化 | 未开始 | 子 Agent、RAG、模型路由，逐项做消融 |
 
 ---
@@ -120,11 +120,17 @@
 - 安全审查：路径穿越、命令注入、密钥落盘、trace 脱敏
 - 退出：30 题 + holdout 报告；安全审查无 CRITICAL；`infra_error` 低于 5%
 
+**收尾记录（2026-11-30）**：按用户决定，不补跑全量 dev `k=3` 与 holdout 模型 run；M3 以安全审查、30 题任务集、6 题 DeepSeek probe（`run_20261130_124451_d7df`）收尾，打 tag `m3`。holdout 仅做 `reference` 自检，因此本阶段没有 holdout 能力数字。详见 [`plans/m3.md`](plans/m3.md) 的 M3.3 记录。
+
 ---
 
 ## M4 — 平台化
 
 **目标**：多会话、可观测、可被其他客户端调用。
+
+详细切片、API 契约与安全默认值见 [`plans/m4.md`](plans/m4.md)。
+
+已确认决策：daemon + API 优先；HTTP 层用 FastAPI + uvicorn；工具只做本地 ToolRegistry，MCP 留 M5；只做单机本地平台化。
 
 - 会话存储与多会话隔离
 - 本地 API / daemon 入口（CLI 仍是一等公民）
