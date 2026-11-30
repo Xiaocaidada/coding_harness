@@ -2,7 +2,7 @@
 
 以评测为起点的 coding agent harness：先建立可复现的测量仪器，再迭代运行时。
 
-当前阶段：M0、M1 已完成，M2 进行中。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 收尾记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 计划见 [docs/plans/m2.md](docs/plans/m2.md)。
+当前阶段：M0、M1 已完成，M2 A/B 完成但未达退出标准，待决策。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 收尾记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)。
 
 ## 目录
 
