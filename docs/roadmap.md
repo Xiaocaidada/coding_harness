@@ -17,7 +17,7 @@
 | M0 | 测量基础 | 已完成 | 规范、schema、12 题、Docker 评分、trace、假 agent、baseline 运行时 |
 | M1 | 单机闭环 | 已完成 | 状态恢复、审批/策略、预算/成本、grade 容器 patch、`k=3` baseline |
 | M2 | 上下文工程 | A/B 完成，未达退出标准 | 真 tokenizer、检索、压缩、缓存命中度量 |
-| M3 | 可靠与安全 | 进行中（M3.0、M3.1 完成；M3.2 部分） | 安全基线、沙箱加固、20 dev + 10 holdout、flaky 隔离 |
+| M3 | 可靠与安全 | 进行中（M3.0–M3.2 完成） | 安全基线、沙箱加固、20 dev + 10 holdout、flaky 隔离 |
 | M4 | 平台化 | 未开始 | 多会话、API/daemon、可观测性 |
 | M5 | 差异化 | 未开始 | 子 Agent、RAG、模型路由，逐项做消融 |
 
