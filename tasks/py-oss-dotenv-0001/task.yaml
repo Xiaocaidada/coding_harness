@@ -1,0 +1,37 @@
+id: py-oss-dotenv-0001
+task_version: 1
+category: bugfix-localized
+source: oss
+language: python
+repo_url: https://github.com/theskumar/python-dotenv
+base_commit: 4fbc6ff07215367ece731006855e732d1405992c
+commit_date: "2026-11-09"
+image: coding-harness-eval-py312:m0@sha256:55185399a5d1ac7b07a82526632d409faf22359926db38603037725056f4bb4d
+issue: |
+  An unquoted value keeps its inline comment; `A=value # comment` should parse as value `value`.
+setup:
+  install:
+    - pip install -e .
+  test_cmd: python -m pytest -q
+grading:
+  mode: tests
+  test_patch: patches/py-oss-dotenv-0001-hidden.patch
+  test_patch_sha256: a161d1d47eb0df755dcd322fc9485ad7afd129ef52ba4cf430e36a0a1315f56b
+  fail_to_pass:
+    - tests/test_hidden_inline_comment.py::test_unquoted_value_strips_inline_comment
+  pass_to_pass:
+    - tests/test_parser_smoke.py::test_plain_binding
+  allowed_paths:
+    - src/**
+  forbidden_paths:
+    - tests/**
+    - conftest.py
+    - pytest.ini
+budget:
+  wall_seconds: 600
+  max_steps: 30
+  max_tokens: 150000
+  max_cost_usd: 0.50
+difficulty: easy
+holdout: true
+notes: OSS snapshot; evaluation bug injected for this task.

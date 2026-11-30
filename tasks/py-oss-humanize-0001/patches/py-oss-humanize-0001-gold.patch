@@ -1,0 +1,13 @@
+diff --git a/src/humanize/number.py b/src/humanize/number.py
+index e55476b..e5a2612 100644
+--- a/src/humanize/number.py
++++ b/src/humanize/number.py
+@@ -177,7 +177,7 @@ def intcomma(value: NumberOrString, ndigits: int | None = None) -> str:
+     """
+     import math
+ 
+-    thousands_sep = ""
++    thousands_sep = thousands_separator()
+     decimal_sep = decimal_separator()
+     try:
+         if isinstance(value, str):

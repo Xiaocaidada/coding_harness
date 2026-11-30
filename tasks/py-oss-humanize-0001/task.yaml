@@ -1,0 +1,37 @@
+id: py-oss-humanize-0001
+task_version: 1
+category: bugfix-localized
+source: oss
+language: python
+repo_url: https://github.com/python-humanize/humanize
+base_commit: 74f1c4ab64388a8e3449b7004f2b4c9b30f61e6d
+commit_date: "2026-11-30"
+image: coding-harness-eval-py312:m0@sha256:55185399a5d1ac7b07a82526632d409faf22359926db38603037725056f4bb4d
+issue: |
+  intcomma() does not insert thousands separators for values >= 1000.
+setup:
+  install:
+    - pip install -e .
+  test_cmd: python -m pytest -q
+grading:
+  mode: tests
+  test_patch: patches/py-oss-humanize-0001-hidden.patch
+  test_patch_sha256: ccf44d5e8ecbbc3497073ae4add520e342d825f59f1445ed430abe207473414e
+  fail_to_pass:
+    - tests/test_hidden_intcomma.py::test_intcomma_thousands
+  pass_to_pass:
+    - tests/test_number_smoke.py::test_intcomma_small_value
+  allowed_paths:
+    - src/**
+  forbidden_paths:
+    - tests/**
+    - conftest.py
+    - pytest.ini
+budget:
+  wall_seconds: 600
+  max_steps: 30
+  max_tokens: 150000
+  max_cost_usd: 0.50
+difficulty: easy
+holdout: true
+notes: OSS snapshot; evaluation bug injected for this task.

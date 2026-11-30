@@ -1,0 +1,14 @@
+diff --git a/tests/test_hidden_escape.py b/tests/test_hidden_escape.py
+new file mode 100644
+index 0000000..9f1277a
+--- /dev/null
++++ b/tests/test_hidden_escape.py
+@@ -0,0 +1,8 @@
++from io import StringIO
++
++from dotenv.parser import parse_stream
++
++
++def test_double_quoted_escape_decoded():
++    bindings = list(parse_stream(StringIO('A="line\\n"\n')))
++    assert bindings[0].value == "line\n"

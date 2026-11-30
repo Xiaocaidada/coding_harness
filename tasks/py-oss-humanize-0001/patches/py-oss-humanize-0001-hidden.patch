@@ -1,0 +1,12 @@
+diff --git a/tests/test_hidden_intcomma.py b/tests/test_hidden_intcomma.py
+new file mode 100644
+index 0000000..dcfa8a5
+--- /dev/null
++++ b/tests/test_hidden_intcomma.py
+@@ -0,0 +1,6 @@
++from humanize.number import intcomma
++
++
++def test_intcomma_thousands():
++    assert intcomma(1000) == '1,000'
++    assert intcomma(1000000) == '1,000,000'

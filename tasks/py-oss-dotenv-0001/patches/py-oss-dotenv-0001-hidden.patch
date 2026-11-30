@@ -1,0 +1,14 @@
+diff --git a/tests/test_hidden_inline_comment.py b/tests/test_hidden_inline_comment.py
+new file mode 100644
+index 0000000..5a67fe1
+--- /dev/null
++++ b/tests/test_hidden_inline_comment.py
+@@ -0,0 +1,8 @@
++from io import StringIO
++
++from dotenv.parser import parse_stream
++
++
++def test_unquoted_value_strips_inline_comment():
++    bindings = list(parse_stream(StringIO('A=value # comment\n')))
++    assert bindings[0].value == 'value'

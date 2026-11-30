@@ -1,0 +1,13 @@
+diff --git a/src/dotenv/parser.py b/src/dotenv/parser.py
+index f67ef96..b3b5507 100644
+--- a/src/dotenv/parser.py
++++ b/src/dotenv/parser.py
+@@ -124,7 +124,7 @@ def parse_key(reader: Reader) -> Optional[str]:
+ 
+ def parse_unquoted_value(reader: Reader) -> str:
+     (part,) = reader.read_regex(_unquoted_value)
+-    return part.rstrip()
++    return re.sub(r"\s+#.*", "", part).rstrip()
+ 
+ 
+ def parse_value(reader: Reader) -> str:
