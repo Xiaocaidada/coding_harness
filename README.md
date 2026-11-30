@@ -2,7 +2,7 @@
 
 以评测为起点的 coding agent harness：先建立可复现的测量仪器，再迭代运行时。
 
-当前阶段：M0、M1、M3、M4 已完成；M2 A/B 未达退出标准；M5 进行中（M5.2 完成）。M3 能力结论限于 6 题 DeepSeek probe。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 记录见 [docs/plans/m3.md](docs/plans/m3.md)，M4 记录见 [docs/plans/m4.md](docs/plans/m4.md)，M5 计划见 [docs/plans/m5.md](docs/plans/m5.md)。
+当前阶段：M0、M1、M3、M4 已完成；M2 A/B 未达退出标准；M5 已完成（planner 未保留，未打 tag）。M3 能力结论限于 6 题 DeepSeek probe。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 记录见 [docs/plans/m3.md](docs/plans/m3.md)，M4 记录见 [docs/plans/m4.md](docs/plans/m4.md)，M5 计划见 [docs/plans/m5.md](docs/plans/m5.md)。
 
 ## 目录
 
