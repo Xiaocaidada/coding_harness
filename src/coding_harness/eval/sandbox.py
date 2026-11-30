@@ -65,7 +65,13 @@ class DockerSandbox:
             "sleep",
             "infinity",
         ]
-        completed = subprocess.run(args, capture_output=True, text=True)
+        completed = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
         if completed.returncode != 0:
             raise RuntimeError(f"failed to start container: {completed.stderr.strip()}")
         return completed.stdout.strip()
@@ -88,7 +94,12 @@ class DockerSandbox:
         started = time.monotonic()
         try:
             completed = subprocess.run(
-                args, capture_output=True, text=True, timeout=timeout
+                args,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
             )
             return ExecResult(
                 returncode=completed.returncode,
@@ -110,6 +121,8 @@ class DockerSandbox:
             [*self._base_command(), "rm", "-f", container_id],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
 
     def run(
@@ -146,6 +159,8 @@ class DockerSandbox:
                 args,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=timeout,
             )
             return ExecResult(

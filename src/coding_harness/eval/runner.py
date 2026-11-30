@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import subprocess
 import time
@@ -67,6 +68,25 @@ def _patch_stats(patch_text: str) -> dict[str, int]:
         if line.startswith("-") and not line.startswith("---")
     )
     return {"files": len(parse_patch_paths(patch_text)), "added": added, "removed": removed}
+
+
+def _verify_results_file(path: Path, expected_rows: int) -> None:
+    """Fail loudly if a results file is truncated, padded, or unparsable."""
+    raw = path.read_bytes()
+    if b"\x00" in raw:
+        raise RuntimeError(f"{path}: contains NUL bytes")
+    lines = raw.splitlines()
+    if len(lines) != expected_rows:
+        raise RuntimeError(
+            f"{path}: expected {expected_rows} rows, found {len(lines)}"
+        )
+    for index, line in enumerate(lines, 1):
+        try:
+            row = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"{path}: row {index} is not valid JSON: {exc}") from exc
+        if not isinstance(row, dict) or "run_id" not in row or "task_id" not in row:
+            raise RuntimeError(f"{path}: row {index} is not a result object")
 
 
 def _solve_command(
@@ -172,7 +192,8 @@ def run_eval(
 
     results: list[dict] = []
     results_path = output_dir / "results.jsonl"
-    with results_path.open("w", encoding="utf-8", newline="\n") as handle:
+    partial_path = output_dir / ".results.jsonl.tmp"
+    with partial_path.open("w", encoding="utf-8", newline="\n") as handle:
         for task in tasks:
             for repeat in range(1, repeats + 1):
                 result = _run_one(
@@ -189,6 +210,9 @@ def run_eval(
                 results.append(result)
                 handle.write(json.dumps(result, ensure_ascii=False) + "\n")
                 handle.flush()
+        os.fsync(handle.fileno())
+    _verify_results_file(partial_path, len(results))
+    os.replace(partial_path, results_path)
 
     write_report(
         results=results,
