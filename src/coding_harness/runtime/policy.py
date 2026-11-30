@@ -65,7 +65,7 @@ MUTATING_GIT_SUBCOMMANDS = {
     "stash",
 }
 DESTRUCTIVE_PATTERNS = (
-    re.compile(r"\brm\s+-[a-zA-Z]*[rf][a-zA-Z]*\s+/(?:\s|$)"),
+    re.compile(r"\brm\s+-[a-zA-Z]*[rf][a-zA-Z]*\s+/(?:\s|$|['\";)])"),
     re.compile(r"\bmkfs(?:\.|\s)"),
     re.compile(r"\b(?:shutdown|reboot|poweroff|halt)\b"),
     re.compile(r"\bdd\s+if="),

@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 
+from .redaction import redact_text, redact_value
+
 
 def _sha(text: str) -> str:
     return sha256(text.encode("utf-8")).hexdigest()
@@ -66,6 +68,7 @@ class TraceRecorder:
         return self.directory / "events.jsonl"
 
     def blob(self, text: str) -> str:
+        text = redact_text(text)
         digest = _sha(text)
         path = self.directory / "blobs" / f"{digest}.txt"
         if not path.exists():
@@ -92,6 +95,7 @@ class TraceRecorder:
         annotations: list[dict] | None = None,
     ) -> None:
         self.seq += 1
+        data = redact_value(data)
         event = {
             "schema_version": "1.0",
             "session_id": self.session_id,

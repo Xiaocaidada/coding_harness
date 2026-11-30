@@ -49,12 +49,33 @@ class DockerSandbox:
         remainder = str(resolved)[len(resolved.drive):].replace("\\", "/")
         return f"/mnt/{drive}{remainder}"
 
+    def isolation_args(self) -> list[str]:
+        """Container hardening shared by session and one-shot runs."""
+        user = os.environ.get("HARNESS_DOCKER_USER", "65534:65534").strip()
+        args = [
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--pids-limit",
+            "256",
+            "--memory",
+            os.environ.get("HARNESS_DOCKER_MEMORY", "1g"),
+            "--read-only",
+            "--tmpfs",
+            "/tmp:rw,size=64m",
+        ]
+        if user:
+            args += ["--user", user]
+        return args
+
     def start_session(self, *, image: str, workspace: Path) -> str:
         args = [
             *self._base_command(),
             "run",
             "-d",
             "--rm",
+            *self.isolation_args(),
             "--network",
             "none",
             "-v",
@@ -140,6 +161,7 @@ class DockerSandbox:
             *self._base_command(),
             "run",
             "--rm",
+            *self.isolation_args(),
             "-v",
             f"{self._container_path(workspace)}:/workspace/repo",
             "-w",

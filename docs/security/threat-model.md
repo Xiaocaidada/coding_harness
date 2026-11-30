@@ -1,0 +1,88 @@
+# Threat Model — coding_harness M3
+
+> 状态：M3.0 安全基线。目标是明确边界与残余风险，不承诺“绝对安全”。
+
+## 1. 资产
+
+| 资产 | 位置 | 风险 |
+|---|---|---|
+| 任务隐藏测试 / gold / mutants | 宿主机 `tasks/` | 进入 solve 容器会污染评测 |
+| workspace | 宿主机 `runs/.../workspaces` | 被越界写入、被用于逃逸 |
+| API key / token | 环境变量 | 被工具输出或 trace 落盘 |
+| trace / report | 宿主机 `runs/` | 泄漏密钥或隐藏测试 |
+| 宿主机 | Windows / WSL | 容器逃逸或命令注入 |
+| 模型 provider | 云端 | 上下文中的数据外发 |
+
+## 2. 信任边界
+
+```
+host harness
+   │  mounts workspace; passes task issue
+   ▼
+solve container (network none)
+   │  agent tools run here
+   ▼
+patch
+   │
+grade container (network none)
+   │  applies patches; runs tests
+   ▼
+result / trace
+```
+
+- **模型输出是不可信输入**：只能被解析为 tool call / final，不能当指令执行。
+- **仓库内容与工具输出是不可信数据**：不能覆盖 system / policy。
+- **solve 容器看不到 hidden tests / gold / grader**。
+- **grade 容器不运行 agent**。
+- **hidden tests / mutants 只读挂载，不进入 solve**。
+
+## 3. 威胁与控制
+
+| 威胁 | 控制 |
+|---|---|
+| 路径穿越（`../../etc/passwd`） | `BaselineTools._resolve()` 限制在 workspace 内 |
+| patch 越界 / 改测试 | `PolicyEngine` 在求解期校验 `allowed_paths` / `forbidden_paths`；评分期再次校验 |
+| 命令注入 / `sh -c` 绕过 | 策略分类 + 容器 `--network none` + 非 root + cap drop；shell 不能完全静态管控 |
+| 网络外发 | solve/grade 容器 `--network none` |
+| 密钥进入 trace | `runtime/redaction.py` 在事件与 blob 落盘前替换 |
+| 资源耗尽 | `--pids-limit`、`--memory`、wall/token/cost 预算 |
+| 提权 | `--cap-drop ALL`、`--security-opt no-new-privileges` |
+| 容器根文件系统被写 | `--read-only` + `/tmp` tmpfs；workspace 单独可写 |
+| hidden test 泄漏 | solve 容器不挂载 hidden tests / gold / mutants |
+| 任务或镜像漂移 | 任务 `task_version` / `test_patch_sha256`；镜像 digest 固定 |
+| 模型 provider 看到上下文 | 只发送任务所需内容；trace 中脱敏后再落盘 |
+
+## 4. 容器基线
+
+`DockerSandbox.isolation_args()` 统一施加：
+
+- `--cap-drop ALL`
+- `--security-opt no-new-privileges`
+- `--pids-limit 256`
+- `--memory 1g`（可用 `HARNESS_DOCKER_MEMORY` 覆盖）
+- `--read-only`
+- `--tmpfs /tmp:rw,size=64m`
+- `--user 65534:65534`（可用 `HARNESS_DOCKER_USER` 覆盖；WSL bind mount 已验证可写）
+
+solve/grade 容器都使用同一组参数；网络始终 `--network none`。
+
+## 5. 残余风险
+
+1. **shell 不是完全静态可分析**：`run_shell` 可以在容器内执行任意命令；最终边界是容器隔离，不是命令白名单。
+2. **容器内核共享**：Docker 不是强 VM 隔离；恶意内核逃逸不在本项目威胁模型内。
+3. **镜像 digest 仍是本机构建 ID**：跨机器不可复现；发布对外数字前必须换成 registry manifest digest。
+4. **模型 provider**：云端模型会看到上下文；不要在任务或 trace 中放入密钥。
+5. **脱敏是启发式**：未知格式的密钥可能漏过；新增密钥格式时必须补测试。
+6. **宿主 workspace 仍可被容器写入**：容器内进程可改挂载目录；这是评测所需，不是逃逸。
+
+## 6. 安全审查清单
+
+- [ ] 路径穿越测试通过
+- [ ] 越界 patch 在求解期被 deny
+- [ ] 改测试被 deny
+- [ ] `run_shell` 破坏型命令被 deny
+- [ ] 容器参数包含 cap drop / no-new-privileges / pids / memory / read-only / user
+- [ ] solve 容器不挂载 hidden tests / gold / mutants
+- [ ] trace 中不出现原始 `sk-`、`Bearer`、`*_API_KEY`、`*_TOKEN`、`.env` 值
+- [ ] 预算（wall/token/cost）生效
+- [ ] 安全测试与 Docker smoke 通过
