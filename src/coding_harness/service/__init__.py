@@ -2,7 +2,12 @@
 
 from .models import SessionInfo, SessionSpec, SessionStatus
 from .registry import RegistryEntry, SessionRegistry, WorkspaceLeasedError
-from .service import HarnessService, SessionRecoveryError, TurnHandle
+from .service import (
+    HarnessService,
+    SessionRecoveryError,
+    TurnHandle,
+    new_session_id,
+)
 
 __all__ = [
     "HarnessService",
@@ -14,4 +19,5 @@ __all__ = [
     "SessionStatus",
     "TurnHandle",
     "WorkspaceLeasedError",
+    "new_session_id",
 ]

@@ -86,3 +86,24 @@ solve/grade 容器都使用同一组参数；网络始终 `--network none`。
 - [ ] trace 中不出现原始 `sk-`、`Bearer`、`*_API_KEY`、`*_TOKEN`、`.env` 值
 - [ ] 预算（wall/token/cost）生效
 - [ ] 安全测试与 Docker smoke 通过
+
+## 7. 本地 daemon 边界（M4.2）
+
+daemon 把同一 runtime 暴露为本地 HTTP 服务，新增一个信任边界：**本机 HTTP 客户端 → daemon → 宿主 workspace / Docker**。
+
+**控制**
+
+- 默认只绑 `127.0.0.1`；非 loopback 必须显式 `--allow-remote`
+- 所有 `/v1` 与 `/metrics` 请求需要 `Authorization: Bearer <token>`；比较使用 `hmac.compare_digest`
+- token 只从 `HARNESS_API_TOKEN` 读取，不写日志、不回显
+- `task_id` 与 `repo` 都是白名单名称，解析后必须位于 `tasks/` 或 `workspace-root` 内
+- 请求体上限 1 MiB；最大会话数；单会话 `max_steps` 上限
+- 会话 workspace 隔离在 `state/sessions/<id>/workspace`；容器仍使用加固参数
+- 关闭 CORS；本地不终止 TLS，远程部署由反向代理负责
+
+**残余风险**
+
+1. **同机进程可读环境变量**：能读取 daemon 进程环境的本地用户可拿到 token；单机模型不提供更强隔离。
+2. **chunked body 未按体积拒绝**：当前只检查 `Content-Length`；本地可信客户端场景接受此限制。
+3. **`/docs` 与 OpenAPI 本地可访问**：只暴露接口形状，不暴露数据；如需收紧可后续加开关。
+4. **repo 会话等于允许修改指定目录的副本**：只复制到受管 workspace，不直接挂载源仓库。

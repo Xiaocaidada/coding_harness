@@ -15,7 +15,7 @@ v0.1 只做一条纵向切片：需求 → 读代码 → 计划 → 改文件 �
 | 工具与沙箱 | 文件/补丁/测试/命令工具，Docker 隔离 | `runtime/tools.py`、`eval/sandbox.py` |
 | 状态与数据 | 任务、workspace、trace、run 产物 | `eval/workspace.py`、`runtime/trace.py`、`runs/` |
 
-> M4.1 起，`service/` 提供会话服务边界（注册表、workspace 租约、事件回放），评测与未来 daemon 共用；它不改变上述四层的依赖方向。
+> M4.1 起，`service/` 提供会话服务边界（注册表、workspace 租约、事件回放）；M4.2 起 `daemon/` 通过 FastAPI 暴露同一服务，评测与 daemon 共用执行路径。它们不改变上述四层的依赖方向。
 
 两条横切面：
 

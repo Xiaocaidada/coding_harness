@@ -4,12 +4,15 @@ version = "0.1.0"
 description = "Eval-first coding agent harness"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.115",
     "jsonschema>=4.23",
     "PyYAML>=6.0",
+    "uvicorn>=0.32",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "httpx>=0.28",
     "pytest==8.3.4",
 ]
 

@@ -26,6 +26,7 @@ from .models import (
     SessionStatus,
 )
 from .registry import RegistryEntry, SessionRegistry, normalize_workspace
+from .task_meta import snapshot_task
 from .worker import SessionWorker
 
 _SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -55,6 +56,10 @@ def _new_session_id() -> str:
     )
 
 
+def new_session_id() -> str:
+    return _new_session_id()
+
+
 def _meta_for(spec: SessionSpec, session_id: str) -> dict:
     model = spec.model_config
     return {
@@ -79,6 +84,7 @@ def _meta_for(spec: SessionSpec, session_id: str) -> dict:
         "approval_mode": spec.approval_mode,
         "harness_commit": spec.harness_commit,
         "created_at": _utc_now(),
+        "task_snapshot": snapshot_task(spec.task),
     }
 
 
@@ -147,7 +153,12 @@ class HarnessService:
         self._lock = threading.RLock()
         self._sessions: dict[str, _SessionRecord] = {}
 
-    def create_session(self, spec: SessionSpec) -> SessionInfo:
+    def create_session(
+        self,
+        spec: SessionSpec,
+        *,
+        prepare: Callable[[SessionLayout], None] | None = None,
+    ) -> SessionInfo:
         session_id = self._resolve_session_id(spec)
         if not _SESSION_ID_PATTERN.fullmatch(session_id):
             raise ValueError(f"invalid session id: {session_id}")
@@ -156,7 +167,14 @@ class HarnessService:
         if self.state_root is not None:
             root = self.state_root / "sessions" / session_id
             layout_created = not root.exists()
-            layout = create_layout(self.state_root, session_id)
+            try:
+                layout = create_layout(self.state_root, session_id)
+                if prepare is not None:
+                    prepare(layout)
+            except BaseException:
+                if layout_created:
+                    shutil.rmtree(root, ignore_errors=True)
+                raise
             spec = replace(spec, trace_dir=layout.trace_dir)
 
         now = _utc_now()
