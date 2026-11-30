@@ -4,7 +4,7 @@
 
 ## 项目结构
 - `docs/specs/`：规范；`docs/schemas/`：机器契约；`docs/roadmap.md`：阶段规划
-- `tasks/`：不可变评测任务；`tools/`：任务生成器
+- `tasks/`：不可变评测任务
 - `src/coding_harness/runtime/`、`src/coding_harness/eval/`；`tests/`；`docker/`
 - `runs/`：本地运行产物，gitignored，不提交
 - 文档优先：规范与代码冲突时先改规范，再改代码

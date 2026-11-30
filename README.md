@@ -9,7 +9,6 @@
 ```text
 docs/          规范、schema、阶段规划
 tasks/         12 道不可变评测任务
-tools/         任务生成器
 docker/        评测镜像
 src/           runtime 与 eval
 tests/         单元与契约测试
