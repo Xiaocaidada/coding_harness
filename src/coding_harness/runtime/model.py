@@ -33,6 +33,7 @@ class ModelResult:
     response_id: str
     finish_reason: str
     tool_calls: list[dict] = field(default_factory=list)
+    cached_tokens_reported: bool = False
 
 
 class ModelError(RuntimeError):
@@ -173,6 +174,9 @@ class ChatClient:
 
         usage_raw = payload.get("usage") or {}
         details = usage_raw.get("prompt_tokens_details") or {}
+        cached_reported = (
+            "cached_tokens" in details or "cached_tokens" in usage_raw
+        )
         usage = {
             "input_tokens": int(usage_raw.get("prompt_tokens") or 0),
             "output_tokens": int(usage_raw.get("completion_tokens") or 0),
@@ -191,4 +195,5 @@ class ChatClient:
             response_id=str(payload.get("id") or ""),
             finish_reason=str(choice.get("finish_reason") or ""),
             tool_calls=_normalize_tool_calls(message.get("tool_calls")),
+            cached_tokens_reported=cached_reported,
         )

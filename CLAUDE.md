@@ -17,8 +17,8 @@
 - 复杂测试（能力 baseline、k=3、消融）：云端模型（只选一个测试，不进行模型之间对比,因为云端模型会变化;）
 
 ## 云端测试模型(必须向用户询问)
-- baseUrl="https://ws-wyd1i76gh463nj4x.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"  
-id="qwen4-max"  
-api_key=os.env.get("ALIYUN_API_KEY","")  
+- baseUrl="https://ws-siq2j8jjbg7vr3cq.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"  
+id="deepseek-v4.1-flash-1017"  
+api_key=os.env.get("ANTHROPIC_AUTH_TOKEN","")  
 max_token=1m  
-max_output=128k
+max_output=384k

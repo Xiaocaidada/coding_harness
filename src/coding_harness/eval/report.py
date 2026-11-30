@@ -5,6 +5,13 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from coding_harness.runtime.metrics import (
+    cache_hit_ratio,
+    retrieval_hit_rate,
+    token_drift,
+    truncation_rate,
+)
+
 
 def _rate(numerator: int, denominator: int) -> str:
     if denominator == 0:
@@ -132,6 +139,52 @@ def write_report(results: list[dict], config: dict, path: Path) -> None:
         lines.append("None.")
     lines.append("")
 
+    estimated_input = sum(result.get("estimated_input", 0) for result in results)
+    actual_input = sum(result.get("actual_input", 0) for result in results)
+    reported_cache = [
+        result for result in results if result.get("cached_tokens_reported")
+    ]
+    cached_tokens = sum(result.get("cached_tokens", 0) for result in reported_cache)
+    expected_hit_tokens = sum(
+        result.get("expected_hit_tokens", 0) for result in reported_cache
+    )
+    truncated_results = sum(result.get("truncated_results", 0) for result in results)
+    tool_results = sum(result.get("tool_results", 0) for result in results)
+    retrieved_files = sum(result.get("retrieved_files", 0) for result in results)
+    retrieval_hits = sum(result.get("retrieval_hits", 0) for result in results)
+    compactions = sum(result.get("compactions", 0) for result in results)
+
+    def _fmt(value: float | None, *, percent: bool = False) -> str:
+        if value is None:
+            return "n/a"
+        return f"{value:.1%}" if percent else f"{value:.3f}"
+
+    context_rows = [
+        ["estimated / actual input", f"{estimated_input} / {actual_input}"],
+        ["token drift", _fmt(token_drift(estimated_input, actual_input), percent=True)],
+        [
+            "cache hit ratio",
+            _fmt(
+                cache_hit_ratio(cached_tokens, expected_hit_tokens)
+                if reported_cache
+                else None,
+                percent=True,
+            ),
+        ],
+        [
+            "truncation rate",
+            _fmt(truncation_rate(truncated_results, tool_results), percent=True),
+        ],
+        [
+            "retrieval hit rate",
+            _fmt(retrieval_hit_rate(retrieval_hits, retrieved_files), percent=True),
+        ],
+        ["compactions", str(compactions)],
+    ]
+    lines += ["## 6. Context metrics", ""]
+    lines += _markdown_table(["metric", "value"], context_rows)
+    lines.append("")
+
     if config.get("agent") == "baseline":
         notes = [
             "- baseline runs use a real model; token counts come from provider usage.",
@@ -143,6 +196,6 @@ def write_report(results: list[dict], config: dict, path: Path) -> None:
             "- deterministic fake agents; token/cost metrics are zero.",
             "- synthetic traces are written for every fake-agent run.",
         ]
-    lines += ["## 6. Notes", "", *notes, ""]
+    lines += ["## 7. Notes", "", *notes, ""]
 
     path.write_text("\n".join(lines), encoding="utf-8", newline="\n")

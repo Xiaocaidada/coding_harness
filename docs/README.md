@@ -6,6 +6,7 @@
 |---|---|---|
 | [`roadmap.md`](roadmap.md) | M0–M5 阶段范围、交付物、退出标准 | 开始任何新工作前 |
 | [`plans/m1.md`](plans/m1.md) | M1 切片划分、验收标准、实施顺序 | 开始 M1 工作前 |
+| [`plans/m2.md`](plans/m2.md) | M2 上下文工程切片、指标定义、A/B 方案 | 开始 M2 工作前 |
 | [`architecture.md`](architecture.md) | v0.1 四层边界与目标态参考 | 判断新功能属于哪一层 |
 | [`specs/eval.md`](specs/eval.md) | 任务模型、评分协议、统计口径、run 产物 | 改评测或任务时 |
 | [`specs/context-envelope.md`](specs/context-envelope.md) | 13 分区 envelope、预算、缓存哈希 | 改上下文构造时 |

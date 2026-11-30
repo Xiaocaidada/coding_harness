@@ -13,6 +13,12 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 
+from coding_harness.runtime.metrics import (
+    cache_hit_ratio,
+    retrieval_hit_rate,
+    token_drift,
+    truncation_rate,
+)
 from coding_harness.runtime.model import ModelConfig
 from coding_harness.runtime.pricing import PRICING_VERSION
 
@@ -335,6 +341,16 @@ def _run_one(
     tokens_out = 0
     cost_usd = 0.0
     pricing_version = "n/a"
+    estimated_input = 0
+    actual_input = 0
+    cached_tokens = 0
+    expected_hit_tokens = 0
+    cached_tokens_reported = False
+    truncated_results = 0
+    tool_result_total = 0
+    retrieved_files = 0
+    retrieval_hits = 0
+    compactions = 0
     end_reason = ""
     trace_rel: str | None = None
     model_name = baseline_config.model if baseline_config else f"fake:{agent}"
@@ -375,6 +391,16 @@ def _run_one(
             tokens_out = baseline_result.tokens_out
             cost_usd = baseline_result.cost_usd
             pricing_version = baseline_result.pricing_version
+            estimated_input = baseline_result.estimated_input
+            actual_input = baseline_result.actual_input
+            cached_tokens = baseline_result.cached_tokens
+            expected_hit_tokens = baseline_result.expected_hit_tokens
+            cached_tokens_reported = baseline_result.cached_tokens_reported
+            truncated_results = baseline_result.truncated_results
+            tool_result_total = baseline_result.tool_results
+            retrieved_files = baseline_result.retrieved_files
+            retrieval_hits = baseline_result.retrieval_hits
+            compactions = baseline_result.compactions
             end_reason = baseline_result.end_reason
             trace_rel = baseline_result.trace_path.relative_to(output_dir).as_posix()
             if baseline_result.end_reason == "error":
@@ -441,6 +467,28 @@ def _run_one(
         "tokens_out": tokens_out,
         "cost_usd": cost_usd,
         "pricing_version": pricing_version,
+        "estimated_input": estimated_input,
+        "actual_input": actual_input,
+        "token_drift": token_drift(estimated_input, actual_input),
+        "cached_tokens": cached_tokens,
+        "expected_hit_tokens": expected_hit_tokens,
+        "cached_tokens_reported": cached_tokens_reported,
+        "cache_hit_ratio": (
+            cache_hit_ratio(cached_tokens, expected_hit_tokens)
+            if cached_tokens_reported
+            else None
+        ),
+        "truncated_results": truncated_results,
+        "tool_results": tool_result_total,
+        "truncation_rate": truncation_rate(
+            truncated_results, tool_result_total
+        ),
+        "retrieved_files": retrieved_files,
+        "retrieval_hits": retrieval_hits,
+        "retrieval_hit_rate": retrieval_hit_rate(
+            retrieval_hits, retrieved_files
+        ),
+        "compactions": compactions,
         "wall_ms": wall_ms,
         "solve_ms": solve_ms,
         "patch": {"valid": check.ok, **_patch_stats(patch_text)},

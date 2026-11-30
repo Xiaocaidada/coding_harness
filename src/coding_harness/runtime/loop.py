@@ -45,6 +45,16 @@ class BaselineResult:
     duration_ms: int
     end_reason: str
     trace_path: Path
+    estimated_input: int = 0
+    actual_input: int = 0
+    cached_tokens: int = 0
+    expected_hit_tokens: int = 0
+    cached_tokens_reported: bool = False
+    truncated_results: int = 0
+    tool_results: int = 0
+    retrieved_files: int = 0
+    retrieval_hits: int = 0
+    compactions: int = 0
 
 
 def _canonical(value: object) -> str:
@@ -207,6 +217,16 @@ def run_baseline(
     tool_call_count = 0
     tool_errors = 0
     duplicate_calls = 0
+    estimated_input_total = 0
+    actual_input_total = 0
+    cached_tokens_total = 0
+    expected_hit_tokens_total = 0
+    cached_tokens_reported = False
+    truncated_results = 0
+    tool_result_total = 0
+    retrieved_files_set: set[str] = set()
+    read_paths: set[str] = set()
+    compactions = 0
     step_limit = max_steps or task.budget.max_steps
 
     params = {
@@ -326,6 +346,18 @@ def run_baseline(
                 parent=parent,
                 window=context_window,
             )
+            estimated_input_total += envelope["accounting"]["estimated_input"]
+            expected_hit_tokens_total += envelope["cache"]["expected_hit_tokens"]
+            compactions += sum(
+                1 for warning in envelope["warnings"] if "compact" in warning.lower()
+            )
+            for section in envelope["sections"]:
+                if section["name"] != "retrieved":
+                    continue
+                for item in section["items"]:
+                    path = item.get("meta", {}).get("path")
+                    if path:
+                        retrieved_files_set.add(str(path))
             messages_sha = _sha(_canonical(messages))
             recorder.context_assembled(envelope, messages, turn=1, step=step)
             recorder.model_request(
@@ -375,6 +407,11 @@ def run_baseline(
             )
             tokens_in += model_result.usage["input_tokens"]
             tokens_out += model_result.usage["output_tokens"]
+            actual_input_total += model_result.usage["input_tokens"]
+            cached_tokens_total += model_result.usage["cached_tokens"]
+            cached_tokens_reported = (
+                cached_tokens_reported or model_result.cached_tokens_reported
+            )
             cost_delta, cost_version = estimate_cost(
                 model=model_config.model,
                 provider=model_config.provider,
@@ -492,6 +529,11 @@ def run_baseline(
                 if cached is not None:
                     tool_result = ToolResult(**cached)
                     tool_call_count += 1
+                    tool_result_total += 1
+                    if len(tool_result.output) >= 8_000:
+                        truncated_results += 1
+                    if tool_name == "read_file":
+                        read_paths.add(str(args.get("path", "")))
                     if not tool_result.ok:
                         tool_errors += 1
                     if tool_name == "apply_patch" and tool_result.ok:
@@ -630,6 +672,11 @@ def run_baseline(
                 else:
                     tool_result = tools.execute(tool_name, args)
                 tool_call_count += 1
+                tool_result_total += 1
+                if len(tool_result.output) >= 8_000:
+                    truncated_results += 1
+                if tool_name == "read_file":
+                    read_paths.add(str(args.get("path", "")))
                 if not tool_result.ok:
                     tool_errors += 1
                 store.record_tool_call(
@@ -746,4 +793,14 @@ def run_baseline(
         duration_ms=int((time.monotonic() - started) * 1000),
         end_reason=end_reason,
         trace_path=recorder.events_path,
+        estimated_input=estimated_input_total,
+        actual_input=actual_input_total,
+        cached_tokens=cached_tokens_total,
+        expected_hit_tokens=expected_hit_tokens_total,
+        cached_tokens_reported=cached_tokens_reported,
+        truncated_results=truncated_results,
+        tool_results=tool_result_total,
+        retrieved_files=len(retrieved_files_set),
+        retrieval_hits=len(retrieved_files_set & read_paths),
+        compactions=compactions,
     )
