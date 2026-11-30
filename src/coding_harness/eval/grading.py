@@ -9,9 +9,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .models import Outcome, Task
-from .patch import answer_matches, git_apply, validate_patch
+from .patch import answer_matches, validate_patch
 from .sandbox import DockerSandbox
 from .workspace import copy_repo, init_git, safe_rmtree
+
+_AGENT_DIR = Path(__file__).resolve().parent / "agents"
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,45 @@ def _lookup(results: dict[str, bool], node: str) -> bool:
         if key.endswith(node) or node.endswith(key):
             return passed
     return False
+
+
+def _apply_patch_in_container(
+    sandbox: DockerSandbox,
+    task: Task,
+    workspace: Path,
+    patch_text: str,
+    work_root: Path,
+    *,
+    name: str,
+) -> tuple[bool, str]:
+    patch_dir = work_root / "patches"
+    patch_dir.mkdir(parents=True, exist_ok=True)
+    patch_path = patch_dir / f"{name}.patch"
+    patch_path.write_text(patch_text, encoding="utf-8", newline="\n")
+    result = sandbox.run(
+        image=task.image,
+        workspace=workspace,
+        command=[
+            "python",
+            "-B",
+            "/opt/applier/entry.py",
+            "--mode",
+            "apply",
+            "--workspace",
+            "/workspace/repo",
+            "--patch",
+            f"/opt/patches/{patch_path.name}",
+        ],
+        network=False,
+        timeout=60,
+        extra_mounts=((_AGENT_DIR, "/opt/applier"), (patch_dir, "/opt/patches")),
+    )
+    if result.timed_out:
+        return False, "patch apply timed out"
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()[:500]
+        return False, detail or f"patch apply failed with exit {result.returncode}"
+    return True, ""
 
 
 def _run_tests(
@@ -140,13 +181,22 @@ def _grade_tests(
 ) -> GradeResult:
     workspace = copy_repo(task, work_root / "grade-tests")
     if agent_patch.strip():
-        ok, error = git_apply(workspace, agent_patch)
+        ok, error = _apply_patch_in_container(
+            sandbox, task, workspace, agent_patch, work_root, name="agent"
+        )
         if not ok:
             return GradeResult(Outcome.PATCH_INVALID, False, detail=f"agent patch failed: {error}")
 
     if task.grading.test_patch is None:
         return GradeResult(Outcome.INFRA_ERROR, False, detail="tests mode requires test_patch")
-    ok, error = git_apply(workspace, task.grading.test_patch.read_text(encoding="utf-8"))
+    ok, error = _apply_patch_in_container(
+        sandbox,
+        task,
+        workspace,
+        task.grading.test_patch.read_text(encoding="utf-8"),
+        work_root,
+        name="test",
+    )
     if not ok:
         return GradeResult(Outcome.INFRA_ERROR, False, detail=f"test patch failed: {error}")
 
@@ -198,7 +248,9 @@ def _grade_mutation(
 ) -> GradeResult:
     workspace = copy_repo(task, work_root / "grade-mutation")
     if agent_patch.strip():
-        ok, error = git_apply(workspace, agent_patch)
+        ok, error = _apply_patch_in_container(
+            sandbox, task, workspace, agent_patch, work_root, name="agent"
+        )
         if not ok:
             return GradeResult(Outcome.PATCH_INVALID, False, detail=f"agent patch failed: {error}")
 
@@ -229,7 +281,14 @@ def _grade_mutation(
             safe_rmtree(mutant_workspace)
         shutil.copytree(workspace, mutant_workspace)
         init_git(mutant_workspace)
-        ok, error = git_apply(mutant_workspace, mutant.read_text(encoding="utf-8"))
+        ok, error = _apply_patch_in_container(
+            sandbox,
+            task,
+            mutant_workspace,
+            mutant.read_text(encoding="utf-8"),
+            work_root,
+            name=f"mutant-{index}",
+        )
         if not ok:
             return GradeResult(
                 Outcome.INFRA_ERROR,

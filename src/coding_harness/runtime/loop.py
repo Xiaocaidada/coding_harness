@@ -9,7 +9,8 @@ import re
 import secrets
 import subprocess
 import time
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -22,8 +23,11 @@ from coding_harness.eval.workspace import fs_snapshot_sha
 from .envelope import build_envelope
 from .guard import NoProgressGuard
 from .model import ChatClient, ModelConfig
+from .policy import Decision, PolicyDecision, PolicyEngine
+from .pricing import estimate_cost
 from .prompts import TOOL_SPECS
-from .tools import TOOL_SCHEMAS, BaselineTools, build_repo_map
+from .state import CheckpointStore, SessionState
+from .tools import TOOL_SCHEMAS, BaselineTools, ToolResult, build_repo_map
 from .trace import TraceRecorder
 
 
@@ -37,6 +41,7 @@ class BaselineResult:
     tokens_in: int
     tokens_out: int
     cost_usd: float
+    pricing_version: str
     duration_ms: int
     end_reason: str
     trace_path: Path
@@ -127,32 +132,81 @@ def run_baseline(
     model_config: ModelConfig,
     sandbox: DockerSandbox,
     *,
+    run_id: str = "",
     max_steps: int | None = None,
     context_window: int = 32_768,
+    resume: bool = False,
+    harness_commit: str = "uncommitted",
+    approval_mode: str = "full_auto",
+    approval_handler: Callable[[PolicyDecision, str, str, dict], bool] | None = None,
 ) -> BaselineResult:
     started = time.monotonic()
-    session_id = (
-        "s_" + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_") + secrets.token_hex(2)
-    )
-    recorder = TraceRecorder(trace_dir, session_id)
+    store = CheckpointStore(trace_dir / "session.db")
+    loaded = store.load_latest() if resume else None
+    resumed = loaded is not None
+    if resumed:
+        assert loaded is not None
+        state = loaded.state
+        if state.status == "completed":
+            store.close()
+            raise RuntimeError(f"session {state.session_id} is already completed")
+        session_id = state.session_id
+        history = list(state.history)
+        tool_results = list(state.tool_results)
+        parent = state.parent_envelope
+        tokens_in = state.tokens_in
+        tokens_out = state.tokens_out
+        cost_usd = state.cost_usd
+        pricing_version = state.pricing_version
+        guard = NoProgressGuard.from_dict(state.guard_state)
+        applied_patches = set(state.applied_patches) | store.applied_patches(session_id)
+        repo_map = state.repo_map or build_repo_map(workspace)
+        previous_container = state.container_id
+        base_wall_ms = state.wall_ms
+        start_step = state.step + 1
+    else:
+        session_id = (
+            "s_"
+            + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_")
+            + secrets.token_hex(2)
+        )
+        history = []
+        tool_results = []
+        parent = None
+        tokens_in = 0
+        tokens_out = 0
+        cost_usd = 0.0
+        pricing_version = "unpriced"
+        guard = NoProgressGuard()
+        applied_patches = set()
+        repo_map = build_repo_map(workspace)
+        previous_container = None
+        base_wall_ms = 0
+        start_step = 1
+
+    recorder = TraceRecorder(trace_dir, session_id, append=resumed)
+    if previous_container:
+        sandbox.stop_session(previous_container)
     container_id = sandbox.start_session(image=task.image, workspace=workspace)
     tools = BaselineTools(workspace, sandbox, container_id)
     client = ChatClient(model_config)
-    repo_map = build_repo_map(workspace)
+    policy = PolicyEngine(
+        allowed_paths=task.grading.allowed_paths,
+        forbidden_paths=task.grading.forbidden_paths,
+        mode=approval_mode,
+    )
     branch, commit = _git_info(workspace)
 
-    history: list[dict] = []
-    tool_results: list[dict] = []
-    parent = None
     answer = ""
     end_reason = "max_steps"
-    steps = 0
+    remaining_wall_seconds = max(
+        0.0, task.budget.wall_seconds - base_wall_ms / 1000
+    )
+    wall_deadline = started + remaining_wall_seconds
+    steps = start_step - 1
     tool_call_count = 0
     tool_errors = 0
     duplicate_calls = 0
-    tokens_in = 0
-    tokens_out = 0
-    cost_usd = 0.0
     step_limit = max_steps or task.budget.max_steps
 
     params = {
@@ -162,34 +216,98 @@ def run_baseline(
         "tools_sha": _sha(TOOL_SPECS),
     }
 
-    recorder.session_started(
-        harness_version=__version__,
-        harness_commit="uncommitted",
-        model={
-            "provider": model_config.provider,
-            "id": model_config.model,
-            "params": params,
-        },
-        workspace={
-            "cwd": "/workspace/repo",
-            "git_branch": branch,
-            "git_commit": commit,
-            "fs_snapshot_sha": fs_snapshot_sha(workspace),
-        },
-        runtime={
-            "python": platform.python_version(),
-            "os": os.name,
-        },
-        sandbox={"kind": "docker", "image": task.image},
-    )
-    recorder.turn_started(task.issue)
-    recorder.state_transition("idle", "thinking", turn=1, step=0)
+    def save_checkpoint(status: str, at_step: int) -> None:
+        snapshot = SessionState(
+            session_id=session_id,
+            task_id=task.id,
+            run_id=run_id,
+            step=at_step,
+            history=history,
+            tool_results=tool_results,
+            parent_envelope=parent,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            cost_usd=cost_usd,
+            guard_state=guard.to_dict(),
+            applied_patches=tuple(sorted(applied_patches)),
+            repo_map=repo_map,
+            container_id=container_id,
+            status=status,
+            last_seq=recorder.seq,
+            pricing_version=pricing_version,
+            wall_ms=base_wall_ms + int((time.monotonic() - started) * 1000),
+        )
+        checkpoint_id = store.save_checkpoint(snapshot)
+        recorder.checkpoint_saved(
+            checkpoint_id, snapshot.to_json(), at_seq=recorder.seq, step=at_step
+        )
+
+    def record_denied(call_id: str, tool_name: str, message: str, at_step: int) -> None:
+        nonlocal tool_call_count, tool_errors
+        tool_call_count += 1
+        tool_errors += 1
+        recorder.tool_completed(
+            call_id,
+            name=tool_name,
+            status="error",
+            exit_code=None,
+            duration_ms=0,
+            stdout=message,
+            stderr="",
+            truncated=False,
+            turn=1,
+            step=at_step,
+        )
+        history.append({"role": "assistant", "content": f"policy denied {tool_name}"})
+        tool_results.append(
+            {
+                "call_id": call_id,
+                "tool": tool_name,
+                "content": message,
+                "ok": False,
+            }
+        )
+
+    if resumed:
+        assert loaded is not None
+        checkpoint_seq = loaded.state.last_seq or recorder.seq
+        recorder.checkpoint_loaded(loaded.checkpoint_id, at_seq=checkpoint_seq)
+        recorder.session_resumed(loaded.checkpoint_id, from_seq=checkpoint_seq)
+        recorder.state_transition("idle", "thinking", turn=1, step=0)
+    else:
+        recorder.session_started(
+            harness_version=__version__,
+            harness_commit=harness_commit,
+            model={
+                "provider": model_config.provider,
+                "id": model_config.model,
+                "params": params,
+            },
+            workspace={
+                "cwd": "/workspace/repo",
+                "git_branch": branch,
+                "git_commit": commit,
+                "fs_snapshot_sha": fs_snapshot_sha(workspace),
+            },
+            runtime={
+                "python": platform.python_version(),
+                "os": os.name,
+            },
+            sandbox={"kind": "docker", "image": task.image},
+        )
+        recorder.turn_started(task.issue)
+        recorder.state_transition("idle", "thinking", turn=1, step=0)
+        save_checkpoint("running", 0)
     native = model_config.tool_mode == "native"
-    guard = NoProgressGuard()
 
     try:
-        for step in range(1, step_limit + 1):
+        for step in range(start_step, step_limit + 1):
             steps = step
+            if time.monotonic() >= wall_deadline:
+                end_reason = "budget_exhausted"
+                answer = "wall clock budget exhausted"
+                recorder.state_transition("thinking", "done", turn=1, step=step)
+                break
             directive = (
                 f"Step {step} of at most {step_limit}. "
                 f"Token budget remaining: {max(0, task.budget.max_tokens - tokens_in - tokens_out)}. "
@@ -230,8 +348,8 @@ def run_baseline(
                 recorder.model_error(
                     code="model_request_failed",
                     message=str(exc),
-                    retryable=True,
-                    attempt=1,
+                    retryable=bool(getattr(exc, "retryable", True)),
+                    attempt=int(getattr(exc, "attempt", 1)),
                     provider=model_config.provider,
                     turn=1,
                     step=step,
@@ -257,10 +375,24 @@ def run_baseline(
             )
             tokens_in += model_result.usage["input_tokens"]
             tokens_out += model_result.usage["output_tokens"]
+            cost_delta, cost_version = estimate_cost(
+                model=model_config.model,
+                provider=model_config.provider,
+                input_tokens=model_result.usage["input_tokens"],
+                output_tokens=model_result.usage["output_tokens"],
+            )
+            cost_usd += cost_delta
+            if cost_version != "unpriced":
+                pricing_version = cost_version
 
             if tokens_in + tokens_out > task.budget.max_tokens:
                 end_reason = "budget_exhausted"
                 answer = "token budget exhausted"
+                recorder.state_transition("thinking", "done", turn=1, step=step)
+                break
+            if cost_usd > task.budget.max_cost_usd:
+                end_reason = "budget_exhausted"
+                answer = "cost budget exhausted"
                 recorder.state_transition("thinking", "done", turn=1, step=step)
                 break
 
@@ -341,15 +473,61 @@ def run_baseline(
                 recorder.state_transition("thinking", "done", turn=1, step=step)
                 break
 
+            if time.monotonic() >= wall_deadline:
+                end_reason = "budget_exhausted"
+                answer = "wall clock budget exhausted"
+                recorder.state_transition("thinking", "done", turn=1, step=step)
+                break
+
             recorder.state_transition("thinking", "acting", turn=1, step=step)
             for call_id, tool_name, args in calls:
+                signature = NoProgressGuard.signature(tool_name, args)
+                cached = store.get_tool_result(
+                    session_id=session_id, call_id=call_id, step=step
+                )
+                if cached is None:
+                    cached = store.get_tool_result(
+                        session_id=session_id, signature=signature, step=step
+                    )
+                if cached is not None:
+                    tool_result = ToolResult(**cached)
+                    tool_call_count += 1
+                    if not tool_result.ok:
+                        tool_errors += 1
+                    if tool_name == "apply_patch" and tool_result.ok:
+                        patch_text = str(args.get("patch", ""))
+                        if patch_text:
+                            patch_sha = _sha(patch_text)
+                            applied_patches.add(patch_sha)
+                            store.record_patch(
+                                session_id=session_id, patch_sha=patch_sha
+                            )
+                            guard.note_patch()
+                    history.append(
+                        {
+                            "role": "assistant",
+                            "content": f"reused completed {tool_name} call from checkpoint",
+                        }
+                    )
+                    tool_results.append(
+                        {
+                            "call_id": call_id,
+                            "tool": tool_name,
+                            "content": f"exit={tool_result.exit_code}\n{tool_result.output}",
+                            "ok": tool_result.ok,
+                        }
+                    )
+                    continue
+
                 recorder.tool_requested(call_id, tool_name, args, turn=1, step=step)
+                policy_decision = policy.decide(tool_name, args)
                 recorder.policy_decision(
                     call_id,
                     action=f"tool:{tool_name}",
-                    risk_tier="read"
-                    if tool_name in {"read_file", "list_files", "grep"}
-                    else ("write_workspace" if tool_name == "apply_patch" else "exec"),
+                    risk_tier=policy_decision.risk_tier,
+                    decision=policy_decision.decision.value,
+                    rule_id=policy_decision.rule_id,
+                    reason=policy_decision.reason,
                     turn=1,
                     step=step,
                 )
@@ -389,10 +567,80 @@ def run_baseline(
                     )
                     continue
 
-                tool_result = tools.execute(tool_name, args)
+                if policy_decision.decision is Decision.DENY:
+                    record_denied(
+                        call_id,
+                        tool_name,
+                        f"Policy denied {tool_name}: {policy_decision.reason}",
+                        step,
+                    )
+                    continue
+
+                if policy_decision.decision is Decision.ASK:
+                    approval_id = f"ap_{step}_{call_id}"
+                    diff_blob = (
+                        recorder.blob(str(args.get("patch", "")))
+                        if tool_name == "apply_patch" and args.get("patch")
+                        else None
+                    )
+                    recorder.approval_requested(
+                        approval_id,
+                        call_id=call_id,
+                        risk_tier=policy_decision.risk_tier,
+                        summary=f"{tool_name}: {policy_decision.reason}",
+                        diff_blob=diff_blob,
+                        turn=1,
+                        step=step,
+                    )
+                    approval_started = time.monotonic()
+                    approved = (
+                        approval_handler(policy_decision, call_id, tool_name, args)
+                        if approval_handler is not None
+                        else False
+                    )
+                    recorder.approval_resolved(
+                        approval_id,
+                        decision="approved" if approved else "denied",
+                        latency_ms=int((time.monotonic() - approval_started) * 1000),
+                        turn=1,
+                        step=step,
+                    )
+                    if not approved:
+                        record_denied(
+                            call_id,
+                            tool_name,
+                            f"Approval denied for {tool_name}",
+                            step,
+                        )
+                        continue
+
+                patch_text = (
+                    str(args.get("patch", "")) if tool_name == "apply_patch" else ""
+                )
+                patch_sha = _sha(patch_text) if patch_text else ""
+                if tool_name == "apply_patch" and patch_sha in applied_patches:
+                    tool_result = ToolResult(
+                        name="apply_patch",
+                        ok=True,
+                        output="patch already applied before resume",
+                        exit_code=0,
+                        duration_ms=0,
+                        risk_tier="write_workspace",
+                    )
+                else:
+                    tool_result = tools.execute(tool_name, args)
                 tool_call_count += 1
                 if not tool_result.ok:
                     tool_errors += 1
+                store.record_tool_call(
+                    session_id=session_id,
+                    call_id=call_id,
+                    step=step,
+                    name=tool_name,
+                    signature=signature,
+                    status="completed",
+                    result=asdict(tool_result),
+                )
                 recorder.tool_completed(
                     call_id,
                     name=tool_name,
@@ -405,8 +653,9 @@ def run_baseline(
                     turn=1,
                     step=step,
                 )
-                if tool_name == "apply_patch" and tool_result.ok:
-                    patch_text = str(args.get("patch", ""))
+                if tool_name == "apply_patch" and tool_result.ok and patch_sha:
+                    applied_patches.add(patch_sha)
+                    store.record_patch(session_id=session_id, patch_sha=patch_sha)
                     guard.note_patch()
                     recorder.fs_patch_applied(
                         patch_text, _patch_files(patch_text), turn=1, step=step
@@ -447,7 +696,15 @@ def run_baseline(
             recorder.state_transition("acting", "observing", turn=1, step=step)
             recorder.state_transition("observing", "thinking", turn=1, step=step)
             parent = envelope
+            save_checkpoint("running", step)
     finally:
+        final_status = (
+            "completed"
+            if end_reason == "completed"
+            else ("budget_exhausted" if end_reason == "budget_exhausted" else "failed")
+        )
+        save_checkpoint(final_status, steps)
+        store.set_status(session_id, final_status)
         wall_ms = int((time.monotonic() - started) * 1000)
         recorder.turn_ended(
             end_reason if end_reason != "completed" else "completed",
@@ -469,6 +726,7 @@ def run_baseline(
             },
         )
         recorder.close()
+        store.close()
         sandbox.stop_session(container_id)
 
     harness_dir = workspace / ".harness"
@@ -484,6 +742,7 @@ def run_baseline(
         tokens_in=tokens_in,
         tokens_out=tokens_out,
         cost_usd=cost_usd,
+        pricing_version=pricing_version,
         duration_ms=int((time.monotonic() - started) * 1000),
         end_reason=end_reason,
         trace_path=recorder.events_path,

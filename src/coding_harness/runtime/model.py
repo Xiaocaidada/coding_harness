@@ -36,7 +36,18 @@ class ModelResult:
 
 
 class ModelError(RuntimeError):
-    pass
+    def __init__(
+        self,
+        message: str,
+        *,
+        retryable: bool = False,
+        status_code: int | None = None,
+        attempt: int = 1,
+    ) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+        self.status_code = status_code
+        self.attempt = attempt
 
 
 def _normalize_tool_calls(raw_calls: object) -> list[dict]:
@@ -116,8 +127,13 @@ class ChatClient:
                 last_error = exc
                 if exc.code not in {429, 500, 502, 503, 504}:
                     detail = exc.read().decode("utf-8", errors="replace")[:500]
-                    raise ModelError(f"HTTP {exc.code}: {detail}") from exc
-            except urllib.error.URLError as exc:
+                    raise ModelError(
+                        f"HTTP {exc.code}: {detail}",
+                        retryable=False,
+                        status_code=exc.code,
+                        attempt=attempt,
+                    ) from exc
+            except (urllib.error.URLError, TimeoutError) as exc:
                 last_error = exc
             if attempt < 6:
                 is_rate_limit = (
@@ -125,17 +141,31 @@ class ChatClient:
                     and last_error.code == 429
                 )
                 time.sleep((5 if is_rate_limit else 2) * attempt)
-        raise ModelError(f"model request failed: {last_error}")
+        status_code = (
+            last_error.code
+            if isinstance(last_error, urllib.error.HTTPError)
+            else None
+        )
+        raise ModelError(
+            f"model request failed: {last_error}",
+            retryable=True,
+            status_code=status_code,
+            attempt=6,
+        )
 
     def _parse(self, raw_text: str, latency_ms: int) -> ModelResult:
         try:
             payload = json.loads(raw_text)
         except json.JSONDecodeError as exc:
-            raise ModelError(f"invalid JSON from model: {raw_text[:300]}") from exc
+            raise ModelError(
+                f"invalid JSON from model: {raw_text[:300]}", retryable=True
+            ) from exc
 
         choices = payload.get("choices") or []
         if not choices:
-            raise ModelError(f"model returned no choices: {raw_text[:300]}")
+            raise ModelError(
+                f"model returned no choices: {raw_text[:300]}", retryable=True
+            )
         choice = choices[0]
         message = choice.get("message") or {}
         content = message.get("content") or ""

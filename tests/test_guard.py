@@ -46,3 +46,16 @@ def test_new_patch_clears_ready() -> None:
 
     guard.note_patch()
     assert not guard.ready_to_finish
+
+
+def test_guard_state_round_trips() -> None:
+    guard = NoProgressGuard(max_identical=1)
+    guard.should_skip("read_file", {"path": "a"})
+    guard.note_patch()
+    guard.note_tests(0, full_suite=True)
+
+    restored = NoProgressGuard.from_dict(guard.to_dict())
+
+    assert restored.ready_to_finish
+    assert not restored.should_skip("read_file", {"path": "a"})
+    assert restored.should_skip("read_file", {"path": "a"})

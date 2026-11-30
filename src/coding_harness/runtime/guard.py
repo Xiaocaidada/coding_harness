@@ -48,6 +48,24 @@ class NoProgressGuard:
     def ready_to_finish(self) -> bool:
         return self._tests_passed_after_patch
 
+    def to_dict(self) -> dict:
+        return {
+            "max_identical": self.max_identical,
+            "counts": dict(self._counts),
+            "patch_applied": self._patch_applied,
+            "tests_passed_after_patch": self._tests_passed_after_patch,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "NoProgressGuard":
+        guard = cls(max_identical=int(data.get("max_identical", MAX_IDENTICAL_CALLS)))
+        guard._counts = dict(data.get("counts", {}))
+        guard._patch_applied = bool(data.get("patch_applied", False))
+        guard._tests_passed_after_patch = bool(
+            data.get("tests_passed_after_patch", False)
+        )
+        return guard
+
     def directive_suffix(self) -> str:
         if self.ready_to_finish:
             return (

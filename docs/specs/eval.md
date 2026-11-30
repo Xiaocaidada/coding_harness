@@ -429,7 +429,7 @@ reference  12/12 resolved
 与规范的已知偏差（M1 前修正或明确接受）：
 
 1. **`pass_to_pass: all` 未展开节点**：当前作为单条测试命令执行，整条通过即视为全部通过；结果行记录 `p2p.total` 为 junit 中的用例数（无 junit 时为 1）。显式列表模式按节点计数。
-2. **评分工作区在宿主机准备**：patch 应用与测试补丁应用在宿主机完成，随后把工作区挂载进 Docker 跑测试。solve 阶段完全在容器内；隐藏测试在 solve 容器不可见这一约束仍然成立。M1 把 patch 应用移入 grade 容器（需要镜像内 `git` 或纯 Python patch 工具）。
+2. **评分工作区准备**：仓库快照与 `git init` 在宿主机完成；agent / test / mutant patch 由 grade 容器内的纯 Python applier（`eval/agents/entry.py --mode apply`）应用，不再调用宿主机 `git_apply`。solve 容器仍不可见 hidden tests。
 3. **镜像按本地 digest 固定**：`image` 字段是本机构建产物的 image ID，不具备跨机器可复现性。发布任何对外数字前，必须改为 registry manifest digest。
 4. **本地仓库约定**：合成任务在 `task.yaml` 同级放置 `repo/` 目录，loader 优先使用它；否则按 `repo_url` + `base_commit` 克隆。
 5. **baseline 的 solve 不完全在单容器内**：模型调用在宿主机，文件工具直接读写 bind-mounted 工作区，命令在长驻容器内执行。真实运行时（M1）把整个循环移入容器。

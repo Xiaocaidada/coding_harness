@@ -92,15 +92,32 @@ def apply_unified_diff(root: Path, patch_text: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("noop", "reference"), required=True)
-    parser.add_argument("--task-mode", choices=("tests", "answers", "mutation"), required=True)
+    parser.add_argument(
+        "--mode", choices=("noop", "reference", "apply"), required=True
+    )
+    parser.add_argument(
+        "--task-mode",
+        choices=("tests", "answers", "mutation"),
+        default="tests",
+        required=False,
+    )
     parser.add_argument("--workspace", default="/workspace/repo")
+    parser.add_argument("--patch", action="append", default=[])
     parser.add_argument("--gold-patch")
     parser.add_argument("--expected-answer")
     parser.add_argument("--reference-tests")
     args = parser.parse_args(argv)
 
     workspace = Path(args.workspace)
+    if args.mode == "apply":
+        if not args.patch:
+            raise SystemExit("apply mode requires at least one --patch")
+        for patch_path in args.patch:
+            apply_unified_diff(
+                workspace, Path(patch_path).read_text(encoding="utf-8")
+            )
+        return 0
+
     harness_dir = workspace / ".harness"
     harness_dir.mkdir(parents=True, exist_ok=True)
     answer_path = harness_dir / "answer.txt"

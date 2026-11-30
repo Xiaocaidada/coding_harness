@@ -7,12 +7,14 @@ import os
 import secrets
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 
 from coding_harness.runtime.model import ModelConfig
+from coding_harness.runtime.pricing import PRICING_VERSION
 
 from .fake_trace import write_fake_trace
 from .grading import GradeResult, grade_task
@@ -87,6 +89,37 @@ def _verify_results_file(path: Path, expected_rows: int) -> None:
             raise RuntimeError(f"{path}: row {index} is not valid JSON: {exc}") from exc
         if not isinstance(row, dict) or "run_id" not in row or "task_id" not in row:
             raise RuntimeError(f"{path}: row {index} is not a result object")
+
+
+def _write_results_file(path: Path, results: list[dict]) -> None:
+    partial_path = path.with_name(f".{path.name}.tmp")
+    with partial_path.open("w", encoding="utf-8", newline="\n") as handle:
+        for result in results:
+            handle.write(json.dumps(result, ensure_ascii=False) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    _verify_results_file(partial_path, len(results))
+    os.replace(partial_path, path)
+
+
+def _load_results_file(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    raw = path.read_bytes()
+    if b"\x00" in raw:
+        raise RuntimeError(f"{path}: contains NUL bytes")
+    rows = []
+    for index, line in enumerate(raw.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"{path}: row {index} is not valid JSON: {exc}") from exc
+        if not isinstance(row, dict) or "task_id" not in row or "repeat" not in row:
+            raise RuntimeError(f"{path}: row {index} is not a result object")
+        rows.append(row)
+    return rows
 
 
 def _solve_command(
@@ -164,55 +197,105 @@ def run_eval(
     baseline_config: ModelConfig | None = None,
     max_steps: int | None = None,
     context_window: int = 32_768,
+    resume_dir: Path | None = None,
+    approval_mode: str | None = None,
+    approval_handler: Callable[..., bool] | None = None,
 ) -> RunSummary:
     sandbox = sandbox or DockerSandbox()
     if agent == "baseline" and baseline_config is None:
         raise ValueError("baseline agent requires a model configuration")
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    run_id = f"run_{stamp}_{secrets.token_hex(2)}"
-    output_dir = (output_root / run_id).resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
 
-    config = {
-        "run_id": run_id,
-        "agent": agent,
-        "task_set_version": _task_set_version(tasks),
-        "task_ids": [task.id for task in tasks],
-        "model": baseline_config.model if baseline_config else f"fake:{agent}",
-        "harness_commit": _harness_commit(),
-        "repeats": repeats,
-        "seed": baseline_config.seed if baseline_config else 0,
-        "started_at": _utc_now(),
-    }
-    (output_dir / "config.json").write_text(
-        json.dumps(config, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    if resume_dir is not None:
+        output_dir = resume_dir.resolve()
+        config_path = output_dir / "config.json"
+        if not config_path.is_file():
+            raise FileNotFoundError(f"missing run config: {config_path}")
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        run_id = str(config["run_id"])
+        if agent != config.get("agent"):
+            raise ValueError(
+                f"resume agent mismatch: requested {agent}, run used {config.get('agent')}"
+            )
+        wanted = set(config.get("task_ids", []))
+        tasks = [task for task in tasks if task.id in wanted]
+        repeats = int(config.get("repeats", repeats))
+        if max_steps is None:
+            max_steps = config.get("max_steps")
+        context_window = int(config.get("context_window", context_window))
+        if approval_mode is None:
+            approval_mode = config.get("approval_mode", "full_auto")
+        loaded = _load_results_file(output_dir / "results.jsonl")
+        results = [
+            row
+            for row in loaded
+            if row.get("resolved") is True
+            or row.get("agent_end_reason") == "completed"
+        ]
+    else:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        run_id = f"run_{stamp}_{secrets.token_hex(2)}"
+        output_dir = (output_root / run_id).resolve()
+        output_dir.mkdir(parents=True, exist_ok=True)
+        approval_mode = approval_mode or "full_auto"
+        config = {
+            "run_id": run_id,
+            "agent": agent,
+            "task_set_version": _task_set_version(tasks),
+            "task_ids": [task.id for task in tasks],
+            "model": baseline_config.model if baseline_config else f"fake:{agent}",
+            "model_config": (
+                {
+                    "base_url": baseline_config.base_url,
+                    "model": baseline_config.model,
+                    "temperature": baseline_config.temperature,
+                    "max_output_tokens": baseline_config.max_output_tokens,
+                    "seed": baseline_config.seed,
+                    "no_think": baseline_config.no_think,
+                    "provider": baseline_config.provider,
+                    "tool_mode": baseline_config.tool_mode,
+                    "request_interval": baseline_config.request_interval,
+                }
+                if baseline_config
+                else None
+            ),
+            "harness_commit": _harness_commit(),
+            "repeats": repeats,
+            "seed": baseline_config.seed if baseline_config else 0,
+            "max_steps": max_steps,
+            "context_window": context_window,
+            "approval_mode": approval_mode,
+            "pricing_version": PRICING_VERSION,
+            "started_at": _utc_now(),
+        }
+        (output_dir / "config.json").write_text(
+            json.dumps(config, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        results = []
 
-    results: list[dict] = []
     results_path = output_dir / "results.jsonl"
-    partial_path = output_dir / ".results.jsonl.tmp"
-    with partial_path.open("w", encoding="utf-8", newline="\n") as handle:
-        for task in tasks:
-            for repeat in range(1, repeats + 1):
-                result = _run_one(
-                    task=task,
-                    repeat=repeat,
-                    agent=agent,
-                    sandbox=sandbox,
-                    output_dir=output_dir,
-                    run_id=run_id,
-                    baseline_config=baseline_config,
-                    max_steps=max_steps,
-                    context_window=context_window,
-                )
-                results.append(result)
-                handle.write(json.dumps(result, ensure_ascii=False) + "\n")
-                handle.flush()
-        os.fsync(handle.fileno())
-    _verify_results_file(partial_path, len(results))
-    os.replace(partial_path, results_path)
+    completed = {(row["task_id"], int(row["repeat"])) for row in results}
+    for task in tasks:
+        for repeat in range(1, repeats + 1):
+            if (task.id, repeat) in completed:
+                continue
+            result = _run_one(
+                task=task,
+                repeat=repeat,
+                agent=agent,
+                sandbox=sandbox,
+                output_dir=output_dir,
+                run_id=run_id,
+                baseline_config=baseline_config,
+                max_steps=max_steps,
+                context_window=context_window,
+                resume=resume_dir is not None,
+                approval_mode=approval_mode or "full_auto",
+                approval_handler=approval_handler,
+            )
+            results.append(result)
+            _write_results_file(results_path, results)
 
     write_report(
         results=results,
@@ -233,6 +316,9 @@ def _run_one(
     baseline_config: ModelConfig | None,
     max_steps: int | None,
     context_window: int,
+    resume: bool = False,
+    approval_mode: str = "full_auto",
+    approval_handler: Callable[..., bool] | None = None,
 ) -> dict:
     started = time.monotonic()
     solve_ms = 0
@@ -248,14 +334,15 @@ def _run_one(
     tokens_in = 0
     tokens_out = 0
     cost_usd = 0.0
+    pricing_version = "n/a"
     end_reason = ""
     trace_rel: str | None = None
     model_name = baseline_config.model if baseline_config else f"fake:{agent}"
 
     try:
-        solve_workspace = copy_repo(
-            task, output_dir / "workspaces" / task.id / f"r{repeat}"
-        )
+        solve_workspace = output_dir / "workspaces" / task.id / f"r{repeat}"
+        if not (resume and solve_workspace.exists()):
+            solve_workspace = copy_repo(task, solve_workspace)
         snapshot = fs_snapshot_sha(solve_workspace)
         trace_dir = output_dir / "traces" / task.id / f"r{repeat}"
 
@@ -270,8 +357,13 @@ def _run_one(
                 trace_dir,
                 baseline_config,
                 sandbox,
+                run_id=run_id,
                 max_steps=max_steps,
                 context_window=context_window,
+                resume=resume,
+                harness_commit=_harness_commit(),
+                approval_mode=approval_mode,
+                approval_handler=approval_handler,
             )
             answer = baseline_result.answer
             solve_ms = baseline_result.duration_ms
@@ -282,6 +374,7 @@ def _run_one(
             tokens_in = baseline_result.tokens_in
             tokens_out = baseline_result.tokens_out
             cost_usd = baseline_result.cost_usd
+            pricing_version = baseline_result.pricing_version
             end_reason = baseline_result.end_reason
             trace_rel = baseline_result.trace_path.relative_to(output_dir).as_posix()
             if baseline_result.end_reason == "error":
@@ -307,6 +400,13 @@ def _run_one(
         grade_workspace.mkdir(parents=True, exist_ok=True)
         grade = grade_task(task, sandbox, patch_text, answer, grade_workspace)
         detail = grade.detail
+        if end_reason == "budget_exhausted":
+            grade = GradeResult(
+                Outcome.BUDGET_EXHAUSTED,
+                False,
+                detail=answer or "agent budget exhausted",
+            )
+            detail = grade.detail
     except Exception as exc:  # noqa: BLE001 - every failure becomes a result row
         grade = GradeResult(Outcome.INFRA_ERROR, False, detail=str(exc))
         detail = str(exc)
@@ -340,6 +440,7 @@ def _run_one(
         "tokens_in": tokens_in,
         "tokens_out": tokens_out,
         "cost_usd": cost_usd,
+        "pricing_version": pricing_version,
         "wall_ms": wall_ms,
         "solve_ms": solve_ms,
         "patch": {"valid": check.ok, **_patch_stats(patch_text)},

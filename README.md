@@ -38,6 +38,12 @@ python -m coding_harness.eval validate
 python -m coding_harness.eval run --agent noop --out runs
 python -m coding_harness.eval run --agent reference --out runs
 
+# 恢复被中断的 run（云端模型需同时传 --api-key-env）
+python -m coding_harness.eval run --resume runs/<run_id> --api-key-env ALIYUN_API_KEY
+
+# 工具策略：默认 full_auto；交互询问用 ask；严格拒绝用 deny
+python -m coding_harness.eval run --agent baseline --approval-mode ask
+
 # 单元与契约测试
 python -m pytest -q
 ```

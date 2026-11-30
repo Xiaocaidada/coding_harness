@@ -135,7 +135,7 @@ def write_report(results: list[dict], config: dict, path: Path) -> None:
     if config.get("agent") == "baseline":
         notes = [
             "- baseline runs use a real model; token counts come from provider usage.",
-            "- cost is 0.0 until a pricing table is configured.",
+            "- cost uses runtime/pricing.py; unknown models report 0.0 with pricing_version=unpriced.",
             "- traces: traces/<task>/r<repeat>/events.jsonl.",
         ]
     else:

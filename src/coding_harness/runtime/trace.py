@@ -18,17 +18,48 @@ def _canonical(value: object) -> str:
 
 
 class TraceRecorder:
-    def __init__(self, directory: Path, session_id: str) -> None:
+    def __init__(
+        self, directory: Path, session_id: str, *, append: bool = False
+    ) -> None:
         self.directory = directory
         self.directory.mkdir(parents=True, exist_ok=True)
         (self.directory / "blobs").mkdir(exist_ok=True)
         self.session_id = session_id
-        self._handle = (self.directory / "events.jsonl").open(
-            "w", encoding="utf-8", newline="\n"
-        )
         self.seq = 0
         self.clock_ms = 0
         self._start = time.monotonic()
+        path = self.directory / "events.jsonl"
+        if append and path.exists():
+            self._recover(path)
+            self._handle = path.open("a", encoding="utf-8", newline="\n")
+        else:
+            self._handle = path.open("w", encoding="utf-8", newline="\n")
+
+    def _recover(self, path: Path) -> None:
+        """Resume after the last valid event; drop a torn tail."""
+        raw = path.read_bytes()
+        good = 0
+        seq = 0
+        clock = 0
+        for line in raw.splitlines(keepends=True):
+            if not line.endswith(b"\n"):
+                break
+            try:
+                event = json.loads(line.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                break
+            if not isinstance(event, dict):
+                break
+            seq = int(event.get("seq", seq))
+            clock = max(clock, int(event.get("monotonic_ms", 0)))
+            good += len(line)
+        if good != len(raw):
+            with path.open("r+b") as handle:
+                handle.truncate(good)
+        self.seq = seq
+        self.clock_ms = clock
+        if clock:
+            self._start = time.monotonic() - clock / 1000
 
     @property
     def events_path(self) -> Path:
@@ -104,6 +135,102 @@ class TraceRecorder:
             step=0,
             actor_kind="harness",
             actor_id="runtime",
+        )
+
+    def checkpoint_saved(
+        self, checkpoint_id: str, state_json: str, *, at_seq: int, step: int
+    ) -> None:
+        self.add(
+            "checkpoint.saved",
+            {
+                "checkpoint_id": checkpoint_id,
+                "state_blob": self.blob(state_json),
+                "at_seq": max(1, at_seq),
+            },
+            span_id="sp_session",
+            parent_span_id=None,
+            turn=1,
+            step=step,
+            actor_kind="harness",
+            actor_id="runtime",
+        )
+
+    def checkpoint_loaded(self, checkpoint_id: str, *, at_seq: int) -> None:
+        self.add(
+            "checkpoint.loaded",
+            {"checkpoint_id": checkpoint_id, "at_seq": max(1, at_seq)},
+            span_id="sp_session",
+            parent_span_id=None,
+            turn=1,
+            step=0,
+            actor_kind="harness",
+            actor_id="runtime",
+        )
+
+    def session_resumed(self, checkpoint_id: str, *, from_seq: int) -> None:
+        self.add(
+            "session.resumed",
+            {"checkpoint_id": checkpoint_id, "from_seq": max(1, from_seq)},
+            span_id="sp_session",
+            parent_span_id=None,
+            turn=1,
+            step=0,
+            actor_kind="harness",
+            actor_id="runtime",
+        )
+
+    def approval_requested(
+        self,
+        approval_id: str,
+        *,
+        call_id: str,
+        risk_tier: str,
+        summary: str,
+        diff_blob: str | None,
+        turn: int,
+        step: int,
+    ) -> None:
+        self.add(
+            "approval.requested",
+            {
+                "approval_id": approval_id,
+                "call_id": call_id,
+                "risk_tier": risk_tier,
+                "summary": summary,
+                "diff_blob": diff_blob,
+            },
+            span_id=f"sp_tool{call_id}",
+            parent_span_id=f"sp_turn{turn}",
+            turn=turn,
+            step=step,
+            actor_kind="harness",
+            actor_id="policy",
+        )
+
+    def approval_resolved(
+        self,
+        approval_id: str,
+        *,
+        decision: str,
+        scope: str = "once",
+        latency_ms: int = 0,
+        turn: int,
+        step: int,
+    ) -> None:
+        self.add(
+            "approval.resolved",
+            {
+                "approval_id": approval_id,
+                "decision": decision,
+                "scope": scope,
+                "latency_ms": latency_ms,
+            },
+            span_id=f"sp_tool{approval_id}",
+            parent_span_id=f"sp_turn{turn}",
+            turn=turn,
+            step=step,
+            actor_kind="user",
+            actor_id="local",
         )
 
     def turn_started(self, input_text: str, turn: int = 1) -> None:
