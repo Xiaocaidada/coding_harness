@@ -11,6 +11,7 @@
 | [`plans/m4.md`](plans/m4.md) | M4 服务化、多会话、API/daemon、可观测性 | 开始 M4 工作前 |
 | [`plans/m5.md`](plans/m5.md) | M5 子 Agent 分解、消融协议与统计门槛 | 开始 M5 工作前 |
 | [`adr/0001-m5-planner-not-retained.md`](adr/0001-m5-planner-not-retained.md) | M5 planner 未通过门槛的决策记录 | 讨论 planner/子 Agent 时 |
+| [`plans/v0.2.md`](plans/v0.2.md) | v0.2 内部质量、拆分、CI 与门禁 | 开始 v0.2 工作前 |
 | [`security/threat-model.md`](security/threat-model.md) | 信任边界、威胁与控制、容器基线 | 改沙箱/工具/策略时 |
 | [`architecture.md`](architecture.md) | v0.1 四层边界与目标态参考 | 判断新功能属于哪一层 |
 | [`specs/eval.md`](specs/eval.md) | 任务模型、评分协议、统计口径、run 产物 | 改评测或任务时 |

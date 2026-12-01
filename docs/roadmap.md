@@ -1,6 +1,6 @@
 # 阶段规划（Roadmap）
 
-> 状态：M0、M1、M3、M4 已完成；M2 A/B 未达退出标准、未打 tag；M5 已完成（planner 未保留，未打 tag）。本文件是阶段范围与退出标准的唯一事实源；README 只做摘要。
+> 状态：M0、M1、M3、M4 已完成；M2 A/B 未达退出标准、未打 tag；M5 已完成（planner 未保留，未打 tag）；v0.2 规划完成、未开工。本文件是阶段范围与退出标准的唯一事实源；README 只做摘要。
 
 ## 规划原则
 
@@ -20,6 +20,7 @@
 | M3 | 可靠与安全 | 已完成（能力结论限于 6 题 probe） | 安全基线、沙箱加固、20 dev + 10 holdout、flaky 隔离 |
 | M4 | 平台化 | 已完成 | 多会话、API/daemon、可观测性 |
 | M5 | 差异化 | 已完成（planner 未保留，未打 tag） | 子 Agent、RAG、模型路由，逐项做消融 |
+| v0.2 | 内部质量 | 规划完成，未开工 | 模块拆分、CI、覆盖率、lint/type、Docker smoke |
 
 ---
 
@@ -156,6 +157,19 @@
 - 每项能力必须有同任务集消融；无提升则记录 ADR 并砍掉
 
 **收尾记录（2026-11-30）**：planner+executor 消融未通过门槛（delta `-0.111`，McNemar `p=0.7266`，95% CI `[-0.389,+0.167]`）；planner 仅保留为显式 `--planner` 实验选项，默认关闭，不创建 `m5` tag。详见 [`adr/0001-m5-planner-not-retained.md`](adr/0001-m5-planner-not-retained.md)。
+
+---
+
+## v0.2 — 内部质量
+
+**目标**：把 v0.1 整理成可维护、可持续验证的代码库，不新增 Agent 能力、不跑模型。
+
+详细切片、CI 设计与门禁见 [`plans/v0.2.md`](plans/v0.2.md)。
+
+- 质量基线：pytest-cov、ruff、mypy、覆盖率
+- Loop / Service / Runner / Trace 拆分，行为保持
+- CI：pytest + schema + Docker 单题 `noop`/`reference`
+- 收尾：覆盖率/lint/type 门禁，tag `v0.2.0`（仅源码）
 
 ---
 
