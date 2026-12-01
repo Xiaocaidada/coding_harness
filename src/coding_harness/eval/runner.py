@@ -2,35 +2,29 @@
 
 from __future__ import annotations
 
-import json
-import os
-import secrets
-import subprocess
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime
-from hashlib import sha256
+from dataclasses import dataclass
 from pathlib import Path
 
-from coding_harness.runtime.metrics import (
-    cache_hit_ratio,
-    retrieval_hit_rate,
-    token_drift,
-    truncation_rate,
-)
 from coding_harness.runtime.model import ModelConfig
-from coding_harness.runtime.planner import PlannerConfig, PlannerResult, run_planner
-from coding_harness.runtime.pricing import PRICING_VERSION
-from coding_harness.runtime.trace import TraceRecorder
 
 from .fake_trace import write_fake_trace
 from .flaky import write_flaky_json
 from .grading import GradeResult, grade_task
-from .loader import REPO_ROOT
 from .models import Outcome, Task
-from .patch import parse_patch_paths, validate_patch
+from .planner_flow import (
+    PlannerOutcome,
+    budget_after_planner,
+    run_planner_flow,
+)
 from .report import write_report
+from .result_row import RunMetrics, build_result_row
+from .results_file import (
+    verify_results_file,
+    write_results_file,
+)
+from .run_config import harness_commit, prepare_run
 from .sandbox import DockerSandbox
 from .workspace import (
     capture_patch,
@@ -39,6 +33,10 @@ from .workspace import (
     remove_harness_dir,
 )
 
+# Compatibility aliases for tests and older callers.
+_budget_after_planner = budget_after_planner
+_verify_results_file = verify_results_file
+
 
 @dataclass(frozen=True)
 class RunSummary:
@@ -46,111 +44,6 @@ class RunSummary:
     output_dir: Path
     results: list[dict]
     config: dict
-
-
-def _utc_now() -> str:
-    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _harness_commit() -> str:
-    completed = subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    return completed.stdout.strip() if completed.returncode == 0 else "uncommitted"
-
-
-def _task_set_version(tasks: list[Task]) -> str:
-    keys = "\n".join(sorted(task.task_set_key for task in tasks))
-    return sha256(keys.encode("utf-8")).hexdigest()
-
-
-def _budget_after_planner(task: Task, planner: PlannerResult) -> Task:
-    budget = task.budget
-    return replace(
-        task,
-        budget=replace(
-            budget,
-            wall_seconds=max(
-                0, budget.wall_seconds - planner.wall_ms // 1000
-            ),
-            max_tokens=max(
-                1,
-                budget.max_tokens - planner.tokens_in - planner.tokens_out,
-            ),
-            max_cost_usd=max(
-                0.0, budget.max_cost_usd - planner.cost_usd
-            ),
-        ),
-    )
-
-
-def _patch_stats(patch_text: str) -> dict[str, int]:
-    added = sum(
-        1
-        for line in patch_text.splitlines()
-        if line.startswith("+") and not line.startswith("+++")
-    )
-    removed = sum(
-        1
-        for line in patch_text.splitlines()
-        if line.startswith("-") and not line.startswith("---")
-    )
-    return {"files": len(parse_patch_paths(patch_text)), "added": added, "removed": removed}
-
-
-def _verify_results_file(path: Path, expected_rows: int) -> None:
-    """Fail loudly if a results file is truncated, padded, or unparsable."""
-    raw = path.read_bytes()
-    if b"\x00" in raw:
-        raise RuntimeError(f"{path}: contains NUL bytes")
-    lines = raw.splitlines()
-    if len(lines) != expected_rows:
-        raise RuntimeError(
-            f"{path}: expected {expected_rows} rows, found {len(lines)}"
-        )
-    for index, line in enumerate(lines, 1):
-        try:
-            row = json.loads(line.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RuntimeError(f"{path}: row {index} is not valid JSON: {exc}") from exc
-        if not isinstance(row, dict) or "run_id" not in row or "task_id" not in row:
-            raise RuntimeError(f"{path}: row {index} is not a result object")
-
-
-def _write_results_file(path: Path, results: list[dict]) -> None:
-    partial_path = path.with_name(f".{path.name}.tmp")
-    with partial_path.open("w", encoding="utf-8", newline="\n") as handle:
-        for result in results:
-            handle.write(json.dumps(result, ensure_ascii=False) + "\n")
-        handle.flush()
-        os.fsync(handle.fileno())
-    _verify_results_file(partial_path, len(results))
-    os.replace(partial_path, path)
-
-
-def _load_results_file(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    raw = path.read_bytes()
-    if b"\x00" in raw:
-        raise RuntimeError(f"{path}: contains NUL bytes")
-    rows = []
-    for index, line in enumerate(raw.splitlines(), 1):
-        if not line.strip():
-            continue
-        try:
-            row = json.loads(line.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RuntimeError(f"{path}: row {index} is not valid JSON: {exc}") from exc
-        if not isinstance(row, dict) or "task_id" not in row or "repeat" not in row:
-            raise RuntimeError(f"{path}: row {index} is not a result object")
-        rows.append(row)
-    return rows
 
 
 def _solve_command(
@@ -238,82 +131,25 @@ def run_eval(
     if agent == "baseline" and baseline_config is None:
         raise ValueError("baseline agent requires a model configuration")
 
-    if resume_dir is not None:
-        output_dir = resume_dir.resolve()
-        config_path = output_dir / "config.json"
-        if not config_path.is_file():
-            raise FileNotFoundError(f"missing run config: {config_path}")
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-        run_id = str(config["run_id"])
-        if agent != config.get("agent"):
-            raise ValueError(
-                f"resume agent mismatch: requested {agent}, run used {config.get('agent')}"
-            )
-        wanted = set(config.get("task_ids", []))
-        tasks = [task for task in tasks if task.id in wanted]
-        repeats = int(config.get("repeats", repeats))
-        if max_steps is None:
-            max_steps = config.get("max_steps")
-        context_window = int(config.get("context_window", context_window))
-        if approval_mode is None:
-            approval_mode = config.get("approval_mode", "full_auto")
-        planner = bool(config.get("planner", planner))
-        loaded = _load_results_file(output_dir / "results.jsonl")
-        results = [
-            row
-            for row in loaded
-            if row.get("resolved") is True
-            or row.get("agent_end_reason") == "completed"
-        ]
-    else:
-        stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
-        run_id = f"run_{stamp}_{secrets.token_hex(2)}"
-        output_dir = (output_root / run_id).resolve()
-        output_dir.mkdir(parents=True, exist_ok=True)
-        approval_mode = approval_mode or "full_auto"
-        config = {
-            "run_id": run_id,
-            "agent": agent,
-            "task_set_version": _task_set_version(tasks),
-            "task_ids": [task.id for task in tasks],
-            "model": baseline_config.model if baseline_config else f"fake:{agent}",
-            "model_config": (
-                {
-                    "base_url": baseline_config.base_url,
-                    "model": baseline_config.model,
-                    "temperature": baseline_config.temperature,
-                    "max_output_tokens": baseline_config.max_output_tokens,
-                    "seed": baseline_config.seed,
-                    "no_think": baseline_config.no_think,
-                    "provider": baseline_config.provider,
-                    "tool_mode": baseline_config.tool_mode,
-                    "request_interval": baseline_config.request_interval,
-                }
-                if baseline_config
-                else None
-            ),
-            "harness_commit": _harness_commit(),
-            "repeats": repeats,
-            "seed": baseline_config.seed if baseline_config else 0,
-            "max_steps": max_steps,
-            "context_window": context_window,
-            "approval_mode": approval_mode,
-            "split": split,
-            "planner": planner,
-            "pricing_version": PRICING_VERSION,
-            "started_at": _utc_now(),
-        }
-        (output_dir / "config.json").write_text(
-            json.dumps(config, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        results = []
-
+    prepared = prepare_run(
+        tasks,
+        agent=agent,
+        repeats=repeats,
+        output_root=output_root,
+        baseline_config=baseline_config,
+        max_steps=max_steps,
+        context_window=context_window,
+        resume_dir=resume_dir,
+        approval_mode=approval_mode,
+        split=split,
+        planner=planner,
+    )
+    output_dir = prepared.output_dir
+    results = prepared.results
     results_path = output_dir / "results.jsonl"
     completed = {(row["task_id"], int(row["repeat"])) for row in results}
-    for task in tasks:
-        for repeat in range(1, repeats + 1):
+    for task in prepared.tasks:
+        for repeat in range(1, prepared.repeats + 1):
             if (task.id, repeat) in completed:
                 continue
             result = _run_one(
@@ -322,25 +158,30 @@ def run_eval(
                 agent=agent,
                 sandbox=sandbox,
                 output_dir=output_dir,
-                run_id=run_id,
+                run_id=prepared.run_id,
                 baseline_config=baseline_config,
-                max_steps=max_steps,
-                context_window=context_window,
+                max_steps=prepared.max_steps,
+                context_window=prepared.context_window,
                 resume=resume_dir is not None,
-                approval_mode=approval_mode or "full_auto",
+                approval_mode=prepared.approval_mode,
                 approval_handler=approval_handler,
-                planner=planner,
+                planner=prepared.planner,
             )
             results.append(result)
-            _write_results_file(results_path, results)
+            write_results_file(results_path, results)
 
     write_report(
         results=results,
-        config=config,
+        config=prepared.config,
         path=output_dir / "report.md",
     )
     write_flaky_json(results, output_dir / "flaky.json")
-    return RunSummary(run_id=run_id, output_dir=output_dir, results=results, config=config)
+    return RunSummary(
+        run_id=prepared.run_id,
+        output_dir=output_dir,
+        results=results,
+        config=prepared.config,
+    )
 
 
 def _run_one(
@@ -366,38 +207,9 @@ def _run_one(
     grade = GradeResult(Outcome.INFRA_ERROR, False)
     detail = ""
     snapshot = ""
-    steps = 0
-    tool_calls = 0
-    tool_errors = 0
-    duplicate_calls = 0
-    tokens_in = 0
-    tokens_out = 0
-    cost_usd = 0.0
-    pricing_version = "n/a"
-    estimated_input = 0
-    actual_input = 0
-    cached_tokens = 0
-    expected_hit_tokens = 0
-    cached_tokens_reported = False
-    truncated_results = 0
-    tool_result_total = 0
-    retrieved_files = 0
-    retrieval_hits = 0
-    compactions = 0
-    tokenizer_id = "n/a"
-    end_reason = ""
+    metrics = RunMetrics()
     trace_rel: str | None = None
-    planner_status = "disabled"
-    planner_valid = False
-    planner_fallback = False
-    planner_tokens_in = 0
-    planner_tokens_out = 0
-    planner_cost_usd = 0.0
-    planner_wall_ms = 0
-    planner_attempts = 0
-    planner_plan_sha = ""
-    planner_error = ""
-    planner_trace_rel: str | None = None
+    planner_outcome = PlannerOutcome(task=task, plan_text=None)
     model_name = baseline_config.model if baseline_config else f"fake:{agent}"
 
     try:
@@ -415,58 +227,17 @@ def _run_one(
 
             executor_task = task
             plan_text = None
-            planner_result = None
             if planner:
-                planner_trace_dir = trace_dir / "planner"
-                planner_session_id = (
-                    f"{run_id}-{task.id}-r{repeat}-planner"
+                planner_outcome = run_planner_flow(
+                    task,
+                    solve_workspace,
+                    baseline_config,
+                    trace_dir=trace_dir,
+                    output_dir=output_dir,
+                    session_id=f"{run_id}-{task.id}-r{repeat}-planner",
                 )
-                recorder = TraceRecorder(
-                    planner_trace_dir, planner_session_id
-                )
-                try:
-                    planner_result = run_planner(
-                        task,
-                        solve_workspace,
-                        baseline_config,
-                        config=PlannerConfig(
-                            token_budget=min(
-                                8_000, task.budget.max_tokens
-                            ),
-                            wall_budget_ms=min(
-                                120_000, task.budget.wall_seconds * 1000
-                            ),
-                        ),
-                        trace=recorder,
-                    )
-                except Exception as exc:  # noqa: BLE001 - planner fallback
-                    planner_status = "error"
-                    planner_fallback = True
-                    planner_error = f"{type(exc).__name__}: {exc}"
-                finally:
-                    recorder.close()
-                if planner_result is not None:
-                    planner_status = planner_result.status
-                    planner_valid = planner_result.valid
-                    planner_fallback = planner_result.fallback
-                    planner_tokens_in = planner_result.tokens_in
-                    planner_tokens_out = planner_result.tokens_out
-                    planner_cost_usd = planner_result.cost_usd
-                    planner_wall_ms = planner_result.wall_ms
-                    planner_attempts = planner_result.attempts
-                    planner_plan_sha = planner_result.plan_sha
-                    planner_error = planner_result.error
-                    executor_task = _budget_after_planner(
-                        task, planner_result
-                    )
-                    plan_text = (
-                        planner_result.plan_text
-                        if planner_result.valid
-                        else None
-                    )
-                planner_trace_rel = recorder.events_path.relative_to(
-                    output_dir
-                ).as_posix()
+                executor_task = planner_outcome.task
+                plan_text = planner_outcome.plan_text
 
             service = HarnessService()
             try:
@@ -481,7 +252,7 @@ def _run_one(
                         max_steps=max_steps,
                         context_window=context_window,
                         resume=resume,
-                        harness_commit=_harness_commit(),
+                        harness_commit=harness_commit(),
                         approval_mode=approval_mode,
                         approval_handler=approval_handler,
                         plan=plan_text,
@@ -490,34 +261,46 @@ def _run_one(
             finally:
                 service.close()
             answer = baseline_result.answer
-            solve_ms = baseline_result.duration_ms + planner_wall_ms
-            steps = baseline_result.steps
-            tool_calls = baseline_result.tool_calls
-            tool_errors = baseline_result.tool_errors
-            duplicate_calls = baseline_result.duplicate_calls
-            tokens_in = baseline_result.tokens_in + planner_tokens_in
-            tokens_out = baseline_result.tokens_out + planner_tokens_out
-            cost_usd = baseline_result.cost_usd + planner_cost_usd
-            pricing_version = baseline_result.pricing_version
-            estimated_input = baseline_result.estimated_input
-            actual_input = baseline_result.actual_input
-            cached_tokens = baseline_result.cached_tokens
-            expected_hit_tokens = baseline_result.expected_hit_tokens
-            cached_tokens_reported = baseline_result.cached_tokens_reported
-            truncated_results = baseline_result.truncated_results
-            tool_result_total = baseline_result.tool_results
-            retrieved_files = baseline_result.retrieved_files
-            retrieval_hits = baseline_result.retrieval_hits
-            compactions = baseline_result.compactions
-            tokenizer_id = baseline_result.tokenizer_id
-            end_reason = baseline_result.end_reason
-            trace_rel = baseline_result.trace_path.relative_to(output_dir).as_posix()
+            solve_ms = baseline_result.duration_ms + planner_outcome.wall_ms
+            metrics.steps = baseline_result.steps
+            metrics.tool_calls = baseline_result.tool_calls
+            metrics.tool_errors = baseline_result.tool_errors
+            metrics.duplicate_calls = baseline_result.duplicate_calls
+            metrics.tokens_in = (
+                baseline_result.tokens_in + planner_outcome.tokens_in
+            )
+            metrics.tokens_out = (
+                baseline_result.tokens_out + planner_outcome.tokens_out
+            )
+            metrics.cost_usd = (
+                baseline_result.cost_usd + planner_outcome.cost_usd
+            )
+            metrics.pricing_version = baseline_result.pricing_version
+            metrics.estimated_input = baseline_result.estimated_input
+            metrics.actual_input = baseline_result.actual_input
+            metrics.cached_tokens = baseline_result.cached_tokens
+            metrics.expected_hit_tokens = baseline_result.expected_hit_tokens
+            metrics.cached_tokens_reported = (
+                baseline_result.cached_tokens_reported
+            )
+            metrics.truncated_results = baseline_result.truncated_results
+            metrics.tool_result_total = baseline_result.tool_results
+            metrics.retrieved_files = baseline_result.retrieved_files
+            metrics.retrieval_hits = baseline_result.retrieval_hits
+            metrics.compactions = baseline_result.compactions
+            metrics.tokenizer_id = baseline_result.tokenizer_id
+            metrics.end_reason = baseline_result.end_reason
+            trace_rel = baseline_result.trace_path.relative_to(
+                output_dir
+            ).as_posix()
             if baseline_result.end_reason == "error":
                 raise RuntimeError(baseline_result.answer or "baseline model error")
             remove_harness_dir(solve_workspace)
             patch_text = capture_patch(solve_workspace) or ""
         else:
-            answer, patch_text, solve_ms = _solve(task, sandbox, agent, solve_workspace)
+            answer, patch_text, solve_ms = _solve(
+                task, sandbox, agent, solve_workspace
+            )
             trace_file = write_fake_trace(
                 task=task,
                 agent=agent,
@@ -529,13 +312,13 @@ def _run_one(
                 duration_ms=solve_ms,
             )
             trace_rel = trace_file.relative_to(output_dir).as_posix()
-            end_reason = "completed"
+            metrics.end_reason = "completed"
 
         grade_workspace = output_dir / "grade" / task.id / f"r{repeat}"
         grade_workspace.mkdir(parents=True, exist_ok=True)
         grade = grade_task(task, sandbox, patch_text, answer, grade_workspace)
         detail = grade.detail
-        if end_reason == "budget_exhausted":
+        if metrics.end_reason == "budget_exhausted":
             grade = GradeResult(
                 Outcome.BUDGET_EXHAUSTED,
                 False,
@@ -545,78 +328,23 @@ def _run_one(
     except Exception as exc:  # noqa: BLE001 - every failure becomes a result row
         grade = GradeResult(Outcome.INFRA_ERROR, False, detail=str(exc))
         detail = str(exc)
-        end_reason = "infra_error"
+        metrics.end_reason = "infra_error"
 
-    check = validate_patch(
-        patch_text,
-        task.grading.allowed_paths,
-        task.grading.forbidden_paths,
-        allow_empty=True,
-    )
     wall_ms = int((time.monotonic() - started) * 1000)
-    return {
-        "run_id": run_id,
-        "task_id": task.id,
-        "task_version": task.version,
-        "category": task.category,
-        "holdout": task.holdout,
-        "repeat": repeat,
-        "model": model_name,
-        "harness_commit": _harness_commit(),
-        "seed": baseline_config.seed if baseline_config else 0,
-        "outcome": grade.outcome.value,
-        "resolved": grade.resolved,
-        "f2p": {"passed": grade.f2p_passed, "total": grade.f2p_total},
-        "p2p": {"passed": grade.p2p_passed, "total": grade.p2p_total},
-        "steps": steps,
-        "tool_calls": tool_calls,
-        "tool_errors": tool_errors,
-        "duplicate_calls": duplicate_calls,
-        "invalid_tool_calls": 0,
-        "tokens_in": tokens_in,
-        "tokens_out": tokens_out,
-        "cost_usd": cost_usd,
-        "pricing_version": pricing_version,
-        "estimated_input": estimated_input,
-        "actual_input": actual_input,
-        "token_drift": token_drift(estimated_input, actual_input),
-        "cached_tokens": cached_tokens,
-        "expected_hit_tokens": expected_hit_tokens,
-        "cached_tokens_reported": cached_tokens_reported,
-        "cache_hit_ratio": (
-            cache_hit_ratio(cached_tokens, expected_hit_tokens)
-            if cached_tokens_reported
-            else None
-        ),
-        "truncated_results": truncated_results,
-        "tool_results": tool_result_total,
-        "truncation_rate": truncation_rate(
-            truncated_results, tool_result_total
-        ),
-        "retrieved_files": retrieved_files,
-        "retrieval_hits": retrieval_hits,
-        "retrieval_hit_rate": retrieval_hit_rate(
-            retrieval_hits, retrieved_files
-        ),
-        "compactions": compactions,
-        "tokenizer_id": tokenizer_id,
-        "wall_ms": wall_ms,
-        "solve_ms": solve_ms,
-        "patch": {"valid": check.ok, **_patch_stats(patch_text)},
-        "workspace_snapshot_sha": snapshot,
-        "failure_codes": [] if grade.resolved else [grade.outcome.value],
-        "agent_end_reason": end_reason,
-        "planner_status": planner_status,
-        "planner_valid": planner_valid,
-        "planner_fallback": planner_fallback,
-        "planner_tokens_in": planner_tokens_in,
-        "planner_tokens_out": planner_tokens_out,
-        "planner_cost_usd": planner_cost_usd,
-        "planner_wall_ms": planner_wall_ms,
-        "planner_attempts": planner_attempts,
-        "planner_plan_sha": planner_plan_sha,
-        "planner_error": planner_error,
-        "planner_trace_path": planner_trace_rel,
-        "trace_path": trace_rel,
-        "detail": detail,
-    }
+    return build_result_row(
+        run_id=run_id,
+        task=task,
+        repeat=repeat,
+        model_name=model_name,
+        harness_commit=harness_commit(),
+        seed=baseline_config.seed if baseline_config else 0,
+        grade=grade,
+        metrics=metrics,
+        planner=planner_outcome,
+        patch_text=patch_text,
+        wall_ms=wall_ms,
+        solve_ms=solve_ms,
+        snapshot=snapshot,
+        trace_rel=trace_rel,
+        detail=detail,
+    )
