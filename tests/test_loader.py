@@ -26,6 +26,14 @@ def test_load_sample_task() -> None:
     assert task.local_repo.is_dir()
 
 
+def test_eval_image_override(monkeypatch) -> None:
+    monkeypatch.setenv("HARNESS_EVAL_IMAGE", "ci-eval:test")
+
+    task = load_task(TASKS_ROOT / "py-bugfix-0007")
+
+    assert task.image == "ci-eval:test"
+
+
 def test_discover_tasks() -> None:
     tasks = discover_tasks(TASKS_ROOT)
 

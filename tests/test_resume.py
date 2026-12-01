@@ -6,8 +6,8 @@ from jsonschema import Draft202012Validator
 from coding_harness.eval.loader import load_task
 from coding_harness.runtime import loop as loop_module
 from coding_harness.runtime.model import ModelConfig, ModelResult
-from coding_harness.runtime.trace import TraceRecorder
 from coding_harness.runtime.tools import ToolResult
+from coding_harness.runtime.trace import TraceRecorder
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK = load_task(ROOT / "tasks" / "py-bugfix-0007")

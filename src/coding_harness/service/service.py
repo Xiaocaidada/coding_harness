@@ -10,7 +10,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from coding_harness.observability.logging import emit_trace_event
@@ -20,7 +20,8 @@ from coding_harness.runtime.policy import PolicyDecision
 from coding_harness.runtime.state import CheckpointStore
 
 from .approval import ApprovalBroker
-from .layout import SessionLayout, create as create_layout, write_json_atomic
+from .layout import SessionLayout, write_json_atomic
+from .layout import create as create_layout
 from .models import (
     TERMINAL_STATUSES,
     SessionInfo,
@@ -47,13 +48,13 @@ class SessionRecoveryError(RuntimeError):
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _new_session_id() -> str:
     return (
         "s_"
-        + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_")
+        + datetime.now(UTC).strftime("%Y%m%d_%H%M%S_")
         + secrets.token_hex(2)
     )
 
@@ -682,7 +683,7 @@ class HarnessService:
                 last_error=message,
             )
             if record.layout is not None:
-                payload = {
+                payload: dict = {
                     "session_id": record.info.session_id,
                     "task_id": record.info.task_id,
                     "status": SessionStatus.FAILED.value,

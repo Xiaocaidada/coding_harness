@@ -57,7 +57,7 @@ class NoProgressGuard:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "NoProgressGuard":
+    def from_dict(cls, data: dict) -> NoProgressGuard:
         guard = cls(max_identical=int(data.get("max_identical", MAX_IDENTICAL_CALLS)))
         guard._counts = dict(data.get("counts", {}))
         guard._patch_applied = bool(data.get("patch_applied", False))

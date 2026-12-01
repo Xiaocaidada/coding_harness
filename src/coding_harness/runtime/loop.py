@@ -10,7 +10,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from coding_harness import __version__
@@ -23,9 +23,7 @@ from .actions import (
     _git_info,
     _patch_files,
     _sha,
-    parse_action,
     parse_model_output,
-    unwrap_args,
 )
 from .envelope import build_envelope
 from .guard import NoProgressGuard
@@ -116,7 +114,7 @@ def run_baseline(
     else:
         session_id = session_id_hint or (
             "s_"
-            + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_")
+            + datetime.now(UTC).strftime("%Y%m%d_%H%M%S_")
             + secrets.token_hex(2)
         )
         history = []

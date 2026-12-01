@@ -10,7 +10,8 @@ from typing import Protocol
 
 
 class Tokenizer(Protocol):
-    tokenizer_id: str
+    @property
+    def tokenizer_id(self) -> str: ...
 
     def count_tokens(self, text: str) -> int: ...
 
@@ -61,7 +62,7 @@ class CalibratedTokenizer:
 
 class QwenTokenizer:
     def __init__(self, path: Path) -> None:
-        from tokenizers import Tokenizer as RawTokenizer  # type: ignore[import-not-found]
+        from tokenizers import Tokenizer as RawTokenizer
 
         self._tokenizer = RawTokenizer.from_file(str(path))
         self.tokenizer_id = f"qwen:{path.name}"

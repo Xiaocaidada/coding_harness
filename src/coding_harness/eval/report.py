@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from coding_harness.eval.flaky import analyze_tasks, infra_error_rate
+from coding_harness.eval.flaky import analyze_tasks
 from coding_harness.runtime.metrics import (
     cache_hit_ratio,
     retrieval_hit_rate,

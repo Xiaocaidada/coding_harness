@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -78,7 +79,8 @@ def load_task(path: Path, schema_path: Path | None = None) -> Task:
         repo_url=raw["repo_url"],
         base_commit=raw["base_commit"],
         commit_date=raw["commit_date"],
-        image=raw["image"],
+        image=os.environ.get("HARNESS_EVAL_IMAGE", "").strip()
+        or raw["image"],
         issue=raw["issue"],
         setup=Setup(
             install=tuple(raw["setup"]["install"]),

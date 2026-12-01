@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 
 from coding_harness.eval.models import Task
@@ -13,7 +13,7 @@ from coding_harness.runtime.model import ModelConfig
 from coding_harness.runtime.policy import PolicyDecision
 
 
-class SessionStatus(str, Enum):
+class SessionStatus(StrEnum):
     CREATED = "created"
     RUNNING = "running"
     WAITING_APPROVAL = "waiting_approval"

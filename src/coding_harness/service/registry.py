@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import builtins
 import json
 import os
 import sqlite3
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 ACTIVE_STATUSES = (
@@ -60,7 +61,7 @@ def normalize_workspace(path: Path | str) -> str:
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 @dataclass(frozen=True)
@@ -184,7 +185,7 @@ class SessionRegistry:
             ).fetchone()
         return _row_to_entry(row) if row is not None else None
 
-    def list(self) -> list[RegistryEntry]:
+    def list(self) -> builtins.list[RegistryEntry]:
         with self._lock:
             rows = self._conn.execute(
                 "SELECT * FROM sessions ORDER BY created_at, session_id"
@@ -207,7 +208,7 @@ class SessionRegistry:
             ).fetchone()
         return _row_to_entry(row) if row is not None else None
 
-    def recover_running(self) -> list[RegistryEntry]:
+    def recover_running(self) -> builtins.list[RegistryEntry]:
         """Mark sessions left running by a dead process as interrupted."""
         now = _utc_now()
         with self._lock:
@@ -231,7 +232,7 @@ class SessionRegistry:
                 (now, *ids),
             )
             self._conn.commit()
-        recovered: list[RegistryEntry] = []
+        recovered: builtins.list[RegistryEntry] = []
         for session_id in ids:
             entry = self.get(session_id)
             if entry is not None:

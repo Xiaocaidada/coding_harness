@@ -1,4 +1,4 @@
-from coding_harness.runtime.loop import parse_action, unwrap_args
+from coding_harness.runtime.actions import parse_action, unwrap_args
 
 
 def test_unwrap_nested_args() -> None:

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
@@ -85,7 +86,7 @@ class TraceRecorder:
     def _timestamp(self) -> str:
         clock = int((time.monotonic() - self._start) * 1000)
         self.clock_ms = max(self.clock_ms, clock)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
 
     def add(
@@ -121,10 +122,8 @@ class TraceRecorder:
         self._handle.write(json.dumps(event, ensure_ascii=False) + "\n")
         self._handle.flush()
         if self._on_event is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self._on_event(event)
-            except Exception:  # noqa: BLE001 - logging must not break the run
-                pass
 
     def session_started(
         self,

@@ -181,9 +181,10 @@ def register_plugin_object(registry: ToolRegistry, obj: object) -> list[str]:
 def load_entrypoint_plugins(
     registry: ToolRegistry,
     *,
-    entry_points: Iterable[object] | None = None,
+    entry_points: Iterable[Any] | None = None,
     allowlist: set[str] | None = None,
 ) -> PluginLoadResult:
+    candidates: list[Any]
     if entry_points is None:
         from importlib.metadata import entry_points as discover
 

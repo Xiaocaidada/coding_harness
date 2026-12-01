@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 from contextvars import ContextVar
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 
 from .compaction import (
@@ -14,8 +14,6 @@ from .compaction import (
     summarize_history,
     summarize_tool_results,
 )
-from .tokenizer import Tokenizer
-
 from .prompts import (
     IDENTITY,
     OUTPUT_CONTRACT,
@@ -23,6 +21,7 @@ from .prompts import (
     SYSTEM_PROMPT,
     TOOL_SPECS,
 )
+from .tokenizer import Tokenizer
 
 SCHEMA_VERSION = "1.0"
 BUILDER_VERSION = "baseline-0.1"
@@ -190,7 +189,7 @@ def _expected_hit(parent: dict | None, sections: list[dict]) -> int:
     if parent is None:
         return 0
     total = 0
-    for old, new in zip(parent["sections"], sections):
+    for old, new in zip(parent["sections"], sections, strict=False):
         if not new["cacheable"] or old["rendered_sha"] != new["rendered_sha"]:
             break
         total += new["rendered_tokens"]
@@ -393,7 +392,7 @@ def _build_envelope(
                         "derived",
                         "env://workspace",
                         "cwd: /workspace/repo\n"
-                        f"date: {datetime.now(timezone.utc).strftime('%Y-%m-%d')}",
+                        f"date: {datetime.now(UTC).strftime('%Y-%m-%d')}",
                     )
                 ],
             ),
@@ -463,8 +462,8 @@ def _build_envelope(
         "builder": {
             "builder_version": BUILDER_VERSION,
             "tokenizer_id": (
-                _ACTIVE_TOKENIZER.get().tokenizer_id
-                if _ACTIVE_TOKENIZER.get() is not None
+                active_tokenizer.tokenizer_id
+                if (active_tokenizer := _ACTIVE_TOKENIZER.get()) is not None
                 else TOKENIZER_ID
             ),
             "features": {

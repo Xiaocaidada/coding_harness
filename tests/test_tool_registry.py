@@ -55,7 +55,7 @@ class FakeEntryPoint:
 def test_default_schemas_are_stable() -> None:
     registry = build_default_registry()
 
-    assert TOOL_SCHEMAS == registry.schemas()
+    assert registry.schemas() == TOOL_SCHEMAS
     assert [
         entry["function"]["name"] for entry in TOOL_SCHEMAS
     ] == [

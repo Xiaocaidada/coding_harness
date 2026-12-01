@@ -66,7 +66,7 @@ class CreateSessionBody(BaseModel):
     approval_mode: Literal["full_auto", "ask", "deny"] = "full_auto"
 
     @model_validator(mode="after")
-    def exactly_one_source(self) -> "CreateSessionBody":
+    def exactly_one_source(self) -> CreateSessionBody:
         if bool(self.task_id) == bool(self.repo):
             raise ValueError("exactly one of task_id or repo is required")
         return self

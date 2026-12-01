@@ -9,7 +9,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
@@ -49,7 +49,7 @@ class RunSummary:
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _harness_commit() -> str:
@@ -266,7 +266,7 @@ def run_eval(
             or row.get("agent_end_reason") == "completed"
         ]
     else:
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         run_id = f"run_{stamp}_{secrets.token_hex(2)}"
         output_dir = (output_root / run_id).resolve()
         output_dir.mkdir(parents=True, exist_ok=True)
