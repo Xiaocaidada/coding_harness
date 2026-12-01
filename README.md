@@ -2,7 +2,7 @@
 
 以评测为起点的 coding agent harness：先建立可复现的测量仪器，再迭代运行时。
 
-当前阶段：M0、M1、M3、M4 已完成；M2 A/B 未达退出标准；M5 已完成（planner 未保留，未打 tag）；v0.2 进行中（V0.2.3 完成）。M3 能力结论限于 6 题 DeepSeek probe。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 记录见 [docs/plans/m3.md](docs/plans/m3.md)，M4 记录见 [docs/plans/m4.md](docs/plans/m4.md)，M5 记录见 [docs/plans/m5.md](docs/plans/m5.md)，v0.2 计划见 [docs/plans/v0.2.md](docs/plans/v0.2.md)。
+当前阶段：M0、M1、M3、M4 已完成；M2 A/B 未达退出标准；M5 已完成（planner 未保留，未打 tag）；v0.2 已完成（tag `v0.2.0`，仅源码发布）。M3 能力结论限于 6 题 DeepSeek probe。阶段规划见 [docs/roadmap.md](docs/roadmap.md)，M1 记录见 [docs/plans/m1.md](docs/plans/m1.md)，M2 记录见 [docs/plans/m2.md](docs/plans/m2.md)，M3 记录见 [docs/plans/m3.md](docs/plans/m3.md)，M4 记录见 [docs/plans/m4.md](docs/plans/m4.md)，M5 记录见 [docs/plans/m5.md](docs/plans/m5.md)，v0.2 计划见 [docs/plans/v0.2.md](docs/plans/v0.2.md)。
 
 ## 目录
 
@@ -62,8 +62,8 @@ curl -H "Authorization: Bearer $HARNESS_API_TOKEN" \
 curl -H "Authorization: Bearer $HARNESS_API_TOKEN" \
   http://127.0.0.1:8765/metrics
 
-# 单元与契约测试
-python -m pytest -q
+# 单元与契约测试（含 80% 覆盖率门禁）
+python -m pytest --cov=coding_harness --cov-report=term-missing
 ```
 
 预期：dev 上 `noop` 0/20、`reference` 20/20；holdout 仅在显式 `--split holdout` 时运行。
@@ -96,7 +96,9 @@ grade/           # 评分工作区
 - [M1 实施计划](docs/plans/m1.md)
 - [M2 实施计划](docs/plans/m2.md)
 - [M3 实施计划](docs/plans/m3.md)
+- [v0.2.0 发布说明](docs/releases/v0.2.0.md)
 - [架构与边界](docs/architecture.md)
+- [ADR 0002：v0.2 质量重构](docs/adr/0002-v0.2-internal-quality-refactor.md)
 - [评测规范](docs/specs/eval.md)
 - [ContextEnvelope](docs/specs/context-envelope.md)
 - [Trace Schema](docs/specs/trace-schema.md)

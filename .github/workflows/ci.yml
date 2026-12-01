@@ -30,3 +30,51 @@ jobs:
         run: python -m pytest --cov=coding_harness --cov-report=term-missing
       - name: Validate task manifests
         run: python -m coding_harness.eval validate --split all
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: python -m pip install -e .
+      - name: Build eval image
+        run: >-
+          docker build
+          --build-arg PIP_INDEX_URL=https://pypi.org/simple
+          -t coding-harness-eval-ci
+          -f docker/eval-py312.Dockerfile .
+      - name: Resolve eval image id
+        id: image
+        run: >-
+          echo "id=$(docker image inspect coding-harness-eval-ci --format '{{.Id}}')"
+          >> "$GITHUB_OUTPUT"
+      - name: Docker smoke (noop 0/1, reference 1/1)
+        env:
+          HARNESS_EVAL_IMAGE: ${{ steps.image.outputs.id }}
+        run: |
+          python -m coding_harness.eval run --agent noop --only py-bugfix-0007 --out runs/ci-noop
+          python -m coding_harness.eval run --agent reference --only py-bugfix-0007 --out runs/ci-reference
+          python - <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          def resolved(root: str, expected: bool) -> None:
+              rows = []
+              for path in pathlib.Path(root).glob("run_*/results.jsonl"):
+                  rows.extend(
+                      json.loads(line)
+                      for line in path.read_text(encoding="utf-8").splitlines()
+                      if line.strip()
+                  )
+              if len(rows) != 1 or rows[0].get("resolved") is not expected:
+                  sys.exit(f"{root}: expected 1 row resolved={expected}, got {rows}")
+
+          resolved("runs/ci-noop", False)
+          resolved("runs/ci-reference", True)
+          print("docker smoke ok: noop 0/1, reference 1/1")
+          PY

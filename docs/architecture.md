@@ -17,6 +17,18 @@ v0.1 只做一条纵向切片：需求 → 读代码 → 计划 → 改文件 �
 
 > M4.1 起，`service/` 提供会话服务边界（注册表、workspace 租约、事件回放）；M4.2 起 `daemon/` 通过 FastAPI 暴露同一服务，评测与 daemon 共用执行路径。它们不改变上述四层的依赖方向。
 
+## v0.2 模块边界（行为保持拆分）
+
+v0.2 把超大文件拆成“facade + 职责模块”。facade 只做委托与重导出；内部模块需要类型时用 `TYPE_CHECKING` 引用 facade，运行时依赖方向不变。决策记录见 [ADR 0002](adr/0002-v0.2-internal-quality-refactor.md)。
+
+| 领域 | facade | 内部模块 |
+|---|---|---|
+| 运行时循环 | `runtime/loop.py` | `session_runner`、`agent_loop`、`session_setup`、`session_resume`、`session_finalize`、`context_step`、`step`、`tool_dispatch`、`tool_policy`、`tool_state` |
+| Trace | `runtime/trace.py` | `trace_writer`（JSONL/blob/seq）、`trace_events`（会话/上下文/模型）、`trace_tool_events`（审批/工具/策略） |
+| ContextEnvelope | `runtime/envelope.py` | `envelope_budget`（计数/截断/item）、`envelope_sections`（分区/渲染/缓存前缀） |
+| 会话服务 | `service/service.py` | `records`、`lifecycle`、`execution`、`recovery`、`control`、`completion`、`views` |
+| 评测编排 | `eval/runner.py` | `results_file`、`planner_flow`、`run_config`、`result_row` |
+
 两条横切面：
 
 - **评测面**：`src/coding_harness/eval/`。任务加载、求解、评分、报告都在这里，独立于运行时实现。

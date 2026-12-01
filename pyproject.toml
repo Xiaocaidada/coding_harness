@@ -1,6 +1,6 @@
 [project]
 name = "coding-harness"
-version = "0.2.0.dev0"
+version = "0.2.0"
 description = "Eval-first coding agent harness"
 requires-python = ">=3.12"
 dependencies = [
@@ -26,9 +26,16 @@ addopts = "-q"
 
 [tool.coverage.run]
 source = ["src/coding_harness"]
+# Entrypoints run as subprocesses/containers, not imported by unit tests.
+# The Docker CI job exercises them end to end.
+omit = [
+    "src/coding_harness/eval/cli.py",
+    "src/coding_harness/eval/agents/*",
+]
 
 [tool.coverage.report]
 show_missing = true
+fail_under = 80
 
 [tool.ruff]
 line-length = 100
